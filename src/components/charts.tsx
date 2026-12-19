@@ -1,15 +1,6 @@
 import Link from "next/link";
+import { formatDuration } from "@/lib/dates";
 import type { Ranked } from "@/lib/stats";
-
-/** "3d 4h", "4h 12m" or "45m". */
-export function formatDuration(minutes: number) {
-  const days = Math.floor(minutes / 1440);
-  const hours = Math.floor((minutes % 1440) / 60);
-  const mins = minutes % 60;
-  if (days > 0) return `${days}d ${hours}h`;
-  if (hours > 0) return `${hours}h ${mins}m`;
-  return `${mins}m`;
-}
 
 export function StatTile({
   label,
@@ -30,11 +21,18 @@ export function StatTile({
 }
 
 /**
- * Ranked horizontal bars. Every row prints its value, so the list is its
- * own table and needs no legend or tooltip.
+ * Horizontal bars, drawn in the order given. Every row prints its value,
+ * so the list is its own table and needs no legend or tooltip.
  */
-export function BarList({ rows }: { rows: Ranked[] }) {
-  const max = Math.max(...rows.map((r) => r.minutes), 1);
+export function BarList({
+  rows,
+  format = formatDuration,
+}: {
+  rows: Ranked[];
+  /** How to print a value. Durations in minutes by default. */
+  format?: (value: number) => string;
+}) {
+  const max = Math.max(...rows.map((r) => r.value), 1);
   return (
     <ol className="space-y-3">
       {rows.map((row) => (
@@ -48,14 +46,16 @@ export function BarList({ rows }: { rows: Ranked[] }) {
               <span className="truncate">{row.label}</span>
             )}
             <span className="shrink-0 tabular-nums text-muted">
-              {formatDuration(row.minutes)}
+              {format(row.value)}
             </span>
           </div>
           <div className="h-2 rounded-r bg-line/50">
-            <div
-              className="h-full rounded-r bg-series"
-              style={{ width: `${Math.max((row.minutes / max) * 100, 1)}%` }}
-            />
+            {row.value > 0 && (
+              <div
+                className="h-full rounded-r bg-series"
+                style={{ width: `${Math.max((row.value / max) * 100, 1)}%` }}
+              />
+            )}
           </div>
         </li>
       ))}

@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --bg: #f5f2ec;
   --surface: #fffdf9;
   --ink: #1c1a17;
@@ -14,8 +14,13 @@
   --series: #257de0;
 }
 
+/*
+ * Dark values are declared twice: once for the system setting (unless the
+ * user forced light) and once for the user forcing dark in Settings.
+ */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
     --bg: #131211;
     --surface: #1d1c1a;
     --ink: #f0ece4;
@@ -26,6 +31,19 @@
     --accent-soft: #3b1e17;
     --series: #338ced;
   }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #131211;
+  --surface: #1d1c1a;
+  --ink: #f0ece4;
+  --muted: #a59f94;
+  --line: #302e2a;
+  --accent: #ff7152;
+  --accent-ink: #1f0e09;
+  --accent-soft: #3b1e17;
+  --series: #338ced;
 }
 
 @theme inline {

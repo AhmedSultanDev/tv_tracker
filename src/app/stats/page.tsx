@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Suspense } from "react";
-import { BarList, MonthChart, StatTile, formatDuration } from "@/components/charts";
+import { BarList, MonthChart, StatTile } from "@/components/charts";
 import { PageSkeleton } from "@/components/PageSkeleton";
+import { formatDuration } from "@/lib/dates";
+import { getLibrary } from "@/lib/library";
 import { getStats } from "@/lib/stats";
 import { getCurrentUserId } from "@/lib/user";
 
@@ -54,8 +56,15 @@ function inWords(minutes: number) {
 
 async function Stats() {
   const userId = await getCurrentUserId();
-  const stats = await getStats(userId);
+  const [stats, library] = await Promise.all([
+    getStats(userId),
+    getLibrary(userId),
+  ]);
   const total = stats.episodeMinutes + stats.movieMinutes;
+  const leftByShow = library
+    .filter((s) => s.status === "WATCHING" && s.minutesLeft > 0)
+    .sort((a, b) => b.minutesLeft - a.minutesLeft);
+  const minutesLeft = leftByShow.reduce((n, s) => n + s.minutesLeft, 0);
 
   if (stats.episodes === 0 && stats.movies === 0) {
     return (
@@ -75,7 +84,11 @@ async function Stats() {
         <StatTile
           label="Time watched"
           value={formatDuration(total)}
-          detail={inWords(total)}
+          detail={
+            stats.rewatches > 0
+              ? `${inWords(total)}, including ${stats.rewatches} rewatch${stats.rewatches === 1 ? "" : "es"}`
+              : inWords(total)
+          }
         />
         <StatTile
           label="Episodes"
@@ -88,18 +101,19 @@ async function Stats() {
           detail={formatDuration(stats.movieMinutes)}
         />
         <StatTile
-          label="Average episode"
-          value={
-            stats.episodes > 0
-              ? `${Math.round(stats.episodeMinutes / stats.episodes)}m`
-              : "–"
+          label="Left to watch"
+          value={formatDuration(minutesLeft)}
+          detail={
+            leftByShow.length > 0
+              ? `Aired episodes of ${leftByShow.length} show${leftByShow.length === 1 ? "" : "s"} you're watching`
+              : "You're all caught up"
           }
         />
       </div>
 
       <Panel
         title="Time logged per month"
-        note="Counted in the month you marked something watched, which may be later than when you saw it."
+        note="By watch date. Set the date on an episode or movie page if you saw it earlier than you ticked it. Rewatches are not dated, so they are left out here."
       >
         <MonthChart months={stats.byMonth} />
       </Panel>
@@ -110,12 +124,39 @@ async function Stats() {
             <BarList rows={stats.byShow} />
           </Panel>
         )}
+        {leftByShow.length > 0 && (
+          <Panel
+            title="Time left to catch up"
+            note="Aired episodes you haven't watched, for shows marked Watching."
+          >
+            <BarList
+              rows={leftByShow.slice(0, 8).map((s) => ({
+                label: s.name,
+                href: `/show/${s.showId}`,
+                value: s.minutesLeft,
+              }))}
+            />
+          </Panel>
+        )}
         {stats.byGenre.length > 0 && (
           <Panel
             title="Top genres"
             note="Shows and movies together. A title counts toward each of its genres."
           >
             <BarList rows={stats.byGenre} />
+          </Panel>
+        )}
+        {stats.byNetwork.length > 0 && (
+          <Panel title="Top networks" note="Shows only, by their original network.">
+            <BarList rows={stats.byNetwork} />
+          </Panel>
+        )}
+        {stats.rated > 0 && (
+          <Panel
+            title="Your ratings"
+            note={`${stats.rated} rated so far, episodes and movies together.`}
+          >
+            <BarList rows={stats.ratings} format={(n) => String(n)} />
           </Panel>
         )}
       </div>

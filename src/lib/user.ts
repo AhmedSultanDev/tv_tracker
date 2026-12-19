@@ -18,3 +18,11 @@ export const getCurrentUserId = cache(async (): Promise<number> => {
   });
   return user.id;
 });
+
+export async function getSettings(userId: number) {
+  const user = await db.user.findUniqueOrThrow({
+    where: { id: userId },
+    select: { region: true, alertsSeenAt: true },
+  });
+  return user;
+}

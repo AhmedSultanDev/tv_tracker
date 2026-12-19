@@ -1,9 +1,15 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { FavoriteButton } from "@/components/FavoriteButton";
+import { ListMenu } from "@/components/ListMenu";
 import { MediaHero } from "@/components/MediaHero";
 import { MovieControl } from "@/components/MovieControl";
 import { PageSkeleton } from "@/components/PageSkeleton";
-import { formatDate } from "@/lib/dates";
+import { ReactionEditor } from "@/components/ReactionEditor";
+import { TitleExtras } from "@/components/TitleExtras";
+import { WatchLog } from "@/components/WatchLog";
+import { formatDate, localDate, today } from "@/lib/dates";
+import { getListMembership } from "@/lib/lists";
 import { getMoviePage } from "@/lib/movies";
 import { ensureMovie } from "@/lib/sync";
 import { TmdbError } from "@/lib/tmdb";
@@ -27,12 +33,6 @@ function formatRuntime(minutes: number | null) {
   return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
 }
 
-const watchedFormat = new Intl.DateTimeFormat("en", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-});
-
 async function Movie({ params }: { params: Params }) {
   const { id } = await params;
   if (!/^\d{1,9}$/.test(id)) notFound();
@@ -45,7 +45,10 @@ async function Movie({ params }: { params: Params }) {
     if (error instanceof TmdbError && error.status === 404) notFound();
     throw error;
   }
-  const data = await getMoviePage(userId, movieId);
+  const [data, lists] = await Promise.all([
+    getMoviePage(userId, movieId),
+    getListMembership(userId, "movie", movieId),
+  ]);
   if (!data) notFound();
   const { movie, status, watchedAt } = data;
 
@@ -64,16 +67,41 @@ async function Movie({ params }: { params: Params }) {
         genres={movie.genres}
       >
         <MovieControl movieId={movie.id} status={status} />
-        {status === "WATCHED" && watchedAt && (
-          <p className="text-sm text-muted">
-            Watched on {watchedFormat.format(watchedAt)}
-          </p>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <FavoriteButton kind="movie" id={movie.id} favorite={data.favorite} />
+          <ListMenu kind="movie" id={movie.id} lists={lists} />
+        </div>
       </MediaHero>
 
       {movie.overview && (
         <p className="max-w-3xl leading-relaxed">{movie.overview}</p>
       )}
+
+      {status === "WATCHED" && (
+        <section className="mt-8 max-w-3xl space-y-6 rounded-xl border border-line bg-surface p-5">
+          {watchedAt && (
+            <WatchLog
+              kind="movie"
+              id={movie.id}
+              date={localDate(watchedAt)}
+              count={data.watchCount}
+              today={today()}
+            />
+          )}
+          <ReactionEditor
+            kind="movie"
+            id={movie.id}
+            rating={data.rating}
+            emotion={data.emotion}
+          />
+        </section>
+      )}
+
+      <div className="mt-10">
+        <Suspense fallback={<PageSkeleton rows={2} />}>
+          <TitleExtras kind="movie" id={movie.id} />
+        </Suspense>
+      </div>
     </article>
   );
 }

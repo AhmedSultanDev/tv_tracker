@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useOptimistic, useState, useTransition } from "react";
+import Link from "next/link";
+import { useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 import {
   markWatchedUpTo,
   setEpisodeWatched,
@@ -59,6 +60,48 @@ export function SeasonList({
     () => new Set([nextUp?.season ?? seasons[0]?.season]),
   );
 
+  // Ticking an episode with unwatched ones before it asks what to do with those.
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [asking, setAsking] = useState<{
+    episode: ShowPageEpisode;
+    earlier: number[];
+  } | null>(null);
+
+  function tick(ep: ShowPageEpisode) {
+    const isWatched = watched.has(ep.id);
+    const index = airedInOrder.findIndex((e) => e.id === ep.id);
+    const earlier = isWatched
+      ? []
+      : airedInOrder
+          .slice(0, Math.max(index, 0))
+          .filter((e) => !watched.has(e.id))
+          .map((e) => e.id);
+    if (earlier.length === 0) {
+      run({ ids: [ep.id], watched: !isWatched }, () =>
+        setEpisodeWatched(ep.id, !isWatched),
+      );
+      return;
+    }
+    setAsking({ episode: ep, earlier });
+    dialog.current?.showModal();
+  }
+
+  function answer(includeEarlier: boolean) {
+    const current = asking;
+    dialog.current?.close();
+    if (!current) return;
+    const { episode, earlier } = current;
+    if (includeEarlier) {
+      run({ ids: [...earlier, episode.id], watched: true }, () =>
+        markWatchedUpTo(episode.id),
+      );
+    } else {
+      run({ ids: [episode.id], watched: true }, () =>
+        setEpisodeWatched(episode.id, true),
+      );
+    }
+  }
+
   function run(change: Change, action: () => Promise<void>) {
     setError(null);
     startTransition(async () => {
@@ -103,7 +146,9 @@ export function SeasonList({
             className="group overflow-hidden rounded-xl border border-line bg-surface"
           >
             <summary className="flex items-center justify-between gap-4 px-4 py-3.5 hover:bg-line/30">
-              <span className="font-semibold">Season {season}</span>
+              <span className="font-semibold">
+                {season === 0 ? "Specials" : `Season ${season}`}
+              </span>
               <span className="flex items-center gap-3 text-sm text-muted">
                 <span className={complete ? "font-medium text-accent" : ""}>
                   {done} / {aired.length}
@@ -128,7 +173,13 @@ export function SeasonList({
                     }
                     className="text-xs font-medium text-muted underline-offset-2 hover:text-ink hover:underline disabled:opacity-60"
                   >
-                    {complete ? "Clear this season" : "Mark season watched"}
+                    {complete
+                      ? season === 0
+                        ? "Clear specials"
+                        : "Clear this season"
+                      : season === 0
+                        ? "Mark specials watched"
+                        : "Mark season watched"}
                   </button>
                 </div>
               )}
@@ -136,9 +187,6 @@ export function SeasonList({
                 {episodes.map((ep) => {
                   const isWatched = watched.has(ep.id);
                   const title = ep.name || `Episode ${ep.number}`;
-                  // Offer "up to here" only when it would tick more than this one episode.
-                  const canCatchUp =
-                    ep.aired && !isWatched && nextUp !== null && nextUp.id !== ep.id;
                   return (
                     <li key={ep.id} className="flex items-center gap-3 px-4 py-2.5">
                       <button
@@ -146,11 +194,7 @@ export function SeasonList({
                         aria-pressed={isWatched}
                         aria-label={`${title}, watched`}
                         disabled={!ep.aired}
-                        onClick={() =>
-                          run({ ids: [ep.id], watched: !isWatched }, () =>
-                            setEpisodeWatched(ep.id, !isWatched),
-                          )
-                        }
+                        onClick={() => tick(ep)}
                         className={`grid size-7 shrink-0 place-items-center rounded-full border-2 transition-colors ${
                           isWatched
                             ? "border-accent bg-accent text-accent-ink"
@@ -164,33 +208,19 @@ export function SeasonList({
                           <span className="mr-2 font-mono text-xs text-muted">
                             {String(ep.number).padStart(2, "0")}
                           </span>
-                          {title}
+                          <Link
+                            href={`/show/${showId}/episode/${ep.season}/${ep.number}`}
+                            className="hover:underline"
+                          >
+                            {title}
+                          </Link>
                         </p>
                         <p className="text-xs text-muted">
                           {formatDate(ep.airDate)}
                           {ep.runtime ? ` · ${ep.runtime} min` : ""}
+                          {ep.rating ? ` · ${"★".repeat(ep.rating)}` : ""}
                         </p>
                       </div>
-                      {canCatchUp && (
-                        <button
-                          type="button"
-                          disabled={pending}
-                          onClick={() => {
-                            const index = airedInOrder.findIndex((e) => e.id === ep.id);
-                            run(
-                              {
-                                ids: airedInOrder.slice(0, index + 1).map((e) => e.id),
-                                watched: true,
-                              },
-                              () => markWatchedUpTo(ep.id),
-                            );
-                          }}
-                          className="shrink-0 rounded-full border border-line px-2.5 py-1 text-xs text-muted hover:border-ink hover:text-ink disabled:opacity-60"
-                          aria-label={`Mark everything up to ${title} watched`}
-                        >
-                          Up to here
-                        </button>
-                      )}
                     </li>
                   );
                 })}
@@ -199,6 +229,62 @@ export function SeasonList({
           </details>
         );
       })}
+
+      <dialog
+        ref={dialog}
+        aria-labelledby="catch-up-title"
+        onClose={() => setAsking(null)}
+        onClick={(event) => {
+          // A click on the backdrop lands on the dialog element itself.
+          if (event.target === event.currentTarget) event.currentTarget.close();
+        }}
+        className="m-auto w-[min(26rem,calc(100vw-2rem))] rounded-2xl border border-line bg-surface p-0 text-ink shadow-xl backdrop:bg-black/50"
+      >
+        {asking && (
+          <div className="p-5">
+            <h2 id="catch-up-title" className="text-base font-semibold">
+              Mark earlier episodes too?
+            </h2>
+            <p className="mt-2 text-sm text-muted">
+              {asking.earlier.length === 1
+                ? "There is 1 unwatched episode"
+                : `There are ${asking.earlier.length} unwatched episodes`}{" "}
+              before{" "}
+              <span className="text-ink">
+                {asking.episode.season === 0
+                  ? `Special ${asking.episode.number}`
+                  : `S${asking.episode.season} E${asking.episode.number}`}
+                {asking.episode.name ? `, ${asking.episode.name}` : ""}
+              </span>
+              .
+            </p>
+            <div className="mt-5 flex flex-col gap-2">
+              <button
+                type="button"
+                autoFocus
+                onClick={() => answer(true)}
+                className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-accent-ink hover:opacity-90"
+              >
+                Mark all {asking.earlier.length + 1} watched
+              </button>
+              <button
+                type="button"
+                onClick={() => answer(false)}
+                className="rounded-full border border-line px-4 py-2 text-sm font-medium hover:border-ink"
+              >
+                Just this episode
+              </button>
+              <button
+                type="button"
+                onClick={() => dialog.current?.close()}
+                className="rounded-full px-4 py-2 text-sm text-muted hover:text-ink"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+      </dialog>
     </div>
   );
 }

@@ -8,6 +8,7 @@ const LINKS = [
   { href: "/calendar", label: "Calendar" },
   { href: "/shows", label: "Shows" },
   { href: "/movies", label: "Movies" },
+  { href: "/lists", label: "Lists" },
   { href: "/discover", label: "Discover" },
   { href: "/stats", label: "Stats" },
   { href: "/search", label: "Search" },
@@ -17,7 +18,9 @@ function Links({ pathname }: { pathname: string | null }) {
   return (
     <nav className="-mx-1 flex min-w-0 gap-1 overflow-x-auto px-1 py-1 text-sm" aria-label="Main">
       {LINKS.map((link) => {
-        const active = pathname === link.href;
+        const active =
+          pathname === link.href ||
+          (link.href !== "/" && pathname?.startsWith(`${link.href}/`));
         return (
           <Link
             key={link.href}

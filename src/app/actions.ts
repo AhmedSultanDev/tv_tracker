@@ -2,8 +2,9 @@
 
 import { refresh } from "next/cache";
 import { db } from "@/lib/db";
-import { today } from "@/lib/dates";
+import { parseLocalDate, today } from "@/lib/dates";
 import {
+  EMOTIONS,
   MOVIE_STATUSES,
   SHOW_STATUSES,
   type MovieStatus,
@@ -113,7 +114,8 @@ export async function setSeasonWatched(
   watched: boolean,
 ) {
   const showId = toId(showIdInput);
-  const season = toId(seasonInput);
+  // Season 0 holds the specials.
+  const season = seasonInput === 0 ? 0 : toId(seasonInput);
   const userId = await getCurrentUserId();
   const episodes = await db.episode.findMany({
     where: {
@@ -142,10 +144,14 @@ export async function markWatchedUpTo(episodeIdInput: number) {
     where: {
       showId: target.showId,
       airDate: { lte: today() },
-      OR: [
-        { season: { lt: target.season } },
-        { season: target.season, number: { lte: target.number } },
-      ],
+      // Specials (season 0) come after every regular season in watch order.
+      OR:
+        target.season === 0
+          ? [{ season: { gt: 0 } }, { season: 0, number: { lte: target.number } }]
+          : [
+              { season: { gt: 0, lt: target.season } },
+              { season: target.season, number: { lte: target.number } },
+            ],
     },
     select: { id: true },
   });
@@ -184,5 +190,243 @@ export async function removeMovie(movieIdInput: number) {
   const movieId = toId(movieIdInput);
   const userId = await getCurrentUserId();
   await db.userMovie.deleteMany({ where: { userId, movieId } });
+  refresh();
+}
+
+// ---------------------------------------------------------------------------
+// Favourites and specials
+
+/** Favouriting a show that is not in the library saves it for later. */
+export async function setShowFavorite(showIdInput: number, favorite: boolean) {
+  const showId = toId(showIdInput);
+  const userId = await getCurrentUserId();
+  await ensureShow(showId);
+  await db.userShow.upsert({
+    where: { userId_showId: { userId, showId } },
+    create: { userId, showId, status: "FOR_LATER", favorite: Boolean(favorite) },
+    update: { favorite: Boolean(favorite) },
+  });
+  refresh();
+}
+
+/** Favouriting a movie that is not in the library puts it on the watchlist. */
+export async function setMovieFavorite(movieIdInput: number, favorite: boolean) {
+  const movieId = toId(movieIdInput);
+  const userId = await getCurrentUserId();
+  await ensureMovie(movieId);
+  await db.userMovie.upsert({
+    where: { userId_movieId: { userId, movieId } },
+    create: { userId, movieId, status: "WATCHLIST", favorite: Boolean(favorite) },
+    update: { favorite: Boolean(favorite) },
+  });
+  refresh();
+}
+
+/** Count a show's specials (season 0) toward progress, or leave them out. */
+export async function setIncludeSpecials(showIdInput: number, include: boolean) {
+  const showId = toId(showIdInput);
+  const userId = await getCurrentUserId();
+  await db.userShow.updateMany({
+    where: { userId, showId },
+    data: { includeSpecials: Boolean(include) },
+  });
+  refresh();
+}
+
+// ---------------------------------------------------------------------------
+// Ratings, reactions, watch dates and rewatches
+
+type Reaction = {
+  rating?: number | null;
+  emotion?: string | null;
+  favoriteCharacter?: string | null;
+};
+
+/** Validate a partial reaction. A key left out means "leave unchanged". */
+function toReaction(input: unknown) {
+  if (typeof input !== "object" || input === null) throw new Error("Invalid reaction");
+  const raw = input as Reaction;
+  const data: Reaction = {};
+  if (raw.rating !== undefined) {
+    if (
+      raw.rating !== null &&
+      !(Number.isInteger(raw.rating) && raw.rating >= 1 && raw.rating <= 5)
+    ) {
+      throw new Error("Invalid rating");
+    }
+    data.rating = raw.rating;
+  }
+  if (raw.emotion !== undefined) {
+    if (raw.emotion !== null && !EMOTIONS.some((e) => e.id === raw.emotion)) {
+      throw new Error("Invalid emotion");
+    }
+    data.emotion = raw.emotion;
+  }
+  if (raw.favoriteCharacter !== undefined) {
+    if (
+      raw.favoriteCharacter !== null &&
+      (typeof raw.favoriteCharacter !== "string" ||
+        raw.favoriteCharacter.length < 1 ||
+        raw.favoriteCharacter.length > 120)
+    ) {
+      throw new Error("Invalid character");
+    }
+    data.favoriteCharacter = raw.favoriteCharacter;
+  }
+  return data;
+}
+
+/** A watch date typed by the user: a real day, not in the future. */
+function toWatchDate(input: unknown): Date {
+  if (typeof input !== "string") throw new Error("Invalid date");
+  const date = parseLocalDate(input);
+  if (!date || input > today()) throw new Error("Invalid date");
+  return date;
+}
+
+function toCount(input: unknown): number {
+  if (typeof input !== "number" || !Number.isInteger(input) || input < 1 || input > 999) {
+    throw new Error("Invalid count");
+  }
+  return input;
+}
+
+/** Change the record of an episode the user has watched. */
+async function updateWatched(
+  episodeIdInput: number,
+  data: { watchedAt?: Date; count?: number } & Reaction,
+) {
+  const episodeId = toId(episodeIdInput);
+  const userId = await getCurrentUserId();
+  const result = await db.watchedEpisode.updateMany({
+    where: { userId, episodeId },
+    data,
+  });
+  if (result.count === 0) throw new Error("Mark the episode watched first");
+  refresh();
+}
+
+export async function setEpisodeReaction(episodeId: number, reaction: Reaction) {
+  await updateWatched(episodeId, toReaction(reaction));
+}
+
+export async function setEpisodeWatchDate(episodeId: number, date: string) {
+  await updateWatched(episodeId, { watchedAt: toWatchDate(date) });
+}
+
+export async function setEpisodeWatchCount(episodeId: number, count: number) {
+  await updateWatched(episodeId, { count: toCount(count) });
+}
+
+/** Change the record of a movie the user has watched. */
+async function updateWatchedMovie(
+  movieIdInput: number,
+  data: { watchedAt?: Date; watchCount?: number; rating?: number | null; emotion?: string | null },
+) {
+  const movieId = toId(movieIdInput);
+  const userId = await getCurrentUserId();
+  const result = await db.userMovie.updateMany({
+    where: { userId, movieId, status: "WATCHED" },
+    data,
+  });
+  if (result.count === 0) throw new Error("Mark the movie watched first");
+  refresh();
+}
+
+export async function setMovieReaction(movieId: number, reaction: Reaction) {
+  const { rating, emotion } = toReaction(reaction);
+  await updateWatchedMovie(movieId, {
+    ...(rating !== undefined ? { rating } : {}),
+    ...(emotion !== undefined ? { emotion } : {}),
+  });
+}
+
+export async function setMovieWatchDate(movieId: number, date: string) {
+  await updateWatchedMovie(movieId, { watchedAt: toWatchDate(date) });
+}
+
+export async function setMovieWatchCount(movieId: number, count: number) {
+  await updateWatchedMovie(movieId, { watchCount: toCount(count) });
+}
+
+// ---------------------------------------------------------------------------
+// Custom lists
+
+function toListName(input: unknown): string {
+  const name = typeof input === "string" ? input.trim() : "";
+  if (name.length < 1 || name.length > 60) {
+    throw new Error("A list name needs 1 to 60 characters");
+  }
+  return name;
+}
+
+export async function createList(nameInput: string): Promise<number> {
+  const name = toListName(nameInput);
+  const userId = await getCurrentUserId();
+  const list = await db.list.create({ data: { userId, name } });
+  refresh();
+  return list.id;
+}
+
+export async function renameList(listIdInput: number, nameInput: string) {
+  const listId = toId(listIdInput);
+  const name = toListName(nameInput);
+  const userId = await getCurrentUserId();
+  await db.list.updateMany({ where: { id: listId, userId }, data: { name } });
+  refresh();
+}
+
+export async function deleteList(listIdInput: number) {
+  const listId = toId(listIdInput);
+  const userId = await getCurrentUserId();
+  await db.list.deleteMany({ where: { id: listId, userId } });
+  refresh();
+}
+
+/** Put a show or movie on a list, or take it off. */
+export async function setListItem(
+  listIdInput: number,
+  kind: "show" | "movie",
+  mediaIdInput: number,
+  present: boolean,
+) {
+  const listId = toId(listIdInput);
+  const mediaId = toId(mediaIdInput);
+  if (kind !== "show" && kind !== "movie") throw new Error("Invalid kind");
+  const userId = await getCurrentUserId();
+  const list = await db.list.findFirst({ where: { id: listId, userId } });
+  if (!list) throw new Error("List not found");
+
+  const key = kind === "show" ? { showId: mediaId } : { movieId: mediaId };
+  if (!present) {
+    await db.listItem.deleteMany({ where: { listId, ...key } });
+  } else {
+    if (kind === "show") await ensureShow(mediaId);
+    else await ensureMovie(mediaId);
+    const existing = await db.listItem.findFirst({ where: { listId, ...key } });
+    if (!existing) await db.listItem.create({ data: { listId, ...key } });
+  }
+  refresh();
+}
+
+// ---------------------------------------------------------------------------
+// Settings and alerts
+
+export async function setRegion(regionInput: string) {
+  if (typeof regionInput !== "string" || !/^[A-Z]{2}$/.test(regionInput)) {
+    throw new Error("Invalid region");
+  }
+  const userId = await getCurrentUserId();
+  await db.user.update({ where: { id: userId }, data: { region: regionInput } });
+  refresh();
+}
+
+/** Clear the alerts: only things airing after today will show from now on. */
+export async function markAlertsSeen() {
+  const userId = await getCurrentUserId();
+  await db.user.update({
+    where: { id: userId },
+    data: { alertsSeenAt: new Date() },
+  });
   refresh();
 }

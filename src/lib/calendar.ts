@@ -38,6 +38,11 @@ export async function getCalendar(
       where: {
         airDate: { gte: from },
         show: { users: { some: { userId, status: { not: "STOPPED" } } } },
+        // Specials only for shows where the user chose to include them.
+        OR: [
+          { season: { gt: 0 } },
+          { show: { users: { some: { userId, includeSpecials: true } } } },
+        ],
       },
       include: {
         show: { select: { name: true, posterPath: true } },

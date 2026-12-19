@@ -12,27 +12,35 @@ model User {
   name      String
   createdAt DateTime @default(now())
 
+  /// ISO country code used for "where to watch".
+  region       String   @default("US")
+  /// New-episode alerts cover everything that aired after this moment.
+  alertsSeenAt DateTime @default(now())
+
   shows   UserShow[]
   watched WatchedEpisode[]
   movies  UserMovie[]
+  lists   List[]
 }
 
 /// Local copy of TMDB show metadata, refreshed periodically.
 model Show {
-  id           Int       @id // TMDB tv id
+  id           Int      @id // TMDB tv id
   name         String
-  overview     String    @default("")
+  overview     String   @default("")
   posterPath   String?
   backdropPath String?
   firstAirDate String? // YYYY-MM-DD
-  tmdbStatus   String    @default("") // "Returning Series", "Ended", ...
-  genres       String    @default("[]") // JSON array of genre names
-  networks     String    @default("[]") // JSON array of network names
-  voteAverage  Float     @default(0)
-  syncedAt     DateTime  @default(now())
+  tmdbStatus   String   @default("") // "Returning Series", "Ended", ...
+  genres       String   @default("[]") // JSON array of genre names
+  originCountry String  @default("[]") // JSON array of ISO country codes
+  networks     String   @default("[]") // JSON array of network names
+  voteAverage  Float    @default(0)
+  syncedAt     DateTime @default(now())
 
-  episodes Episode[]
-  users    UserShow[]
+  episodes  Episode[]
+  users     UserShow[]
+  listItems ListItem[]
 }
 
 model Episode {
@@ -56,10 +64,13 @@ model Episode {
 
 /// A show in a user's library. status: WATCHING | FOR_LATER | STOPPED
 model UserShow {
-  userId  Int
-  showId  Int
-  status  String   @default("WATCHING")
-  addedAt DateTime @default(now())
+  userId          Int
+  showId          Int
+  status          String   @default("WATCHING")
+  addedAt         DateTime @default(now())
+  favorite        Boolean  @default(false)
+  /// Count season 0 episodes toward progress and show them in lists.
+  includeSpecials Boolean  @default(false)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   show Show @relation(fields: [showId], references: [id], onDelete: Cascade)
@@ -68,10 +79,15 @@ model UserShow {
 }
 
 model WatchedEpisode {
-  userId    Int
-  episodeId Int
-  showId    Int
-  watchedAt DateTime @default(now())
+  userId            Int
+  episodeId         Int
+  showId            Int
+  watchedAt         DateTime @default(now())
+  /// Times watched, including the first.
+  count             Int      @default(1)
+  rating            Int? // 1-5
+  emotion           String?
+  favoriteCharacter String?
 
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   episode Episode @relation(fields: [episodeId], references: [id], onDelete: Cascade)
@@ -91,22 +107,56 @@ model Movie {
   runtime      Int? // minutes
   tmdbStatus   String   @default("") // "Released", "Post Production", ...
   genres       String   @default("[]") // JSON array of genre names
+  originCountry String  @default("[]") // JSON array of ISO country codes
   voteAverage  Float    @default(0)
   syncedAt     DateTime @default(now())
 
-  users UserMovie[]
+  users     UserMovie[]
+  listItems ListItem[]
 }
 
 /// A movie in a user's library. status: WATCHLIST | WATCHED
 model UserMovie {
-  userId    Int
-  movieId   Int
-  status    String    @default("WATCHLIST")
-  addedAt   DateTime  @default(now())
-  watchedAt DateTime?
+  userId     Int
+  movieId    Int
+  status     String    @default("WATCHLIST")
+  addedAt    DateTime  @default(now())
+  watchedAt  DateTime?
+  favorite   Boolean   @default(false)
+  /// Times watched, including the first.
+  watchCount Int       @default(1)
+  rating     Int? // 1-5
+  emotion    String?
 
   user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
   movie Movie @relation(fields: [movieId], references: [id], onDelete: Cascade)
 
   @@id([userId, movieId])
+}
+
+/// A user's own list of shows and movies.
+model List {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  name      String
+  createdAt DateTime @default(now())
+
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items ListItem[]
+}
+
+/// Exactly one of showId / movieId is set.
+model ListItem {
+  id      Int      @id @default(autoincrement())
+  listId  Int
+  showId  Int?
+  movieId Int?
+  addedAt DateTime @default(now())
+
+  list  List   @relation(fields: [listId], references: [id], onDelete: Cascade)
+  show  Show?  @relation(fields: [showId], references: [id], onDelete: Cascade)
+  movie Movie? @relation(fields: [movieId], references: [id], onDelete: Cascade)
+
+  @@unique([listId, showId])
+  @@unique([listId, movieId])
 }

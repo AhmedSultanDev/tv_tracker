@@ -56,19 +56,29 @@ export type TmdbEpisode = {
 export type TmdbShowDetails = TmdbShowSummary & {
   status: string;
   genres: { id: number; name: string }[];
+  origin_country?: string[];
   networks: { id: number; name: string }[];
   episode_run_time: number[];
   seasons: { season_number: number; episode_count: number }[];
 };
 
-export async function searchShows(query: string): Promise<TmdbShowSummary[]> {
+/** One page of search results (TMDB serves 20 per page) and the full count. */
+export type SearchPage<T> = { results: T[]; total: number; pages: number };
+
+type TmdbPaged<T> = { results: T[]; total_results: number; total_pages: number };
+
+export async function searchShows(
+  query: string,
+  page = 1,
+): Promise<SearchPage<TmdbShowSummary>> {
   "use cache";
   cacheLife("hours");
-  const data = await tmdb<{ results: TmdbShowSummary[] }>("/search/tv", {
+  const data = await tmdb<TmdbPaged<TmdbShowSummary>>("/search/tv", {
     query,
     include_adult: "false",
+    page: String(page),
   });
-  return data.results;
+  return { results: data.results, total: data.total_results, pages: data.total_pages };
 }
 
 export async function trendingShows(): Promise<TmdbShowSummary[]> {
@@ -79,17 +89,15 @@ export async function trendingShows(): Promise<TmdbShowSummary[]> {
 }
 
 /**
- * Full show details plus every episode of every regular season.
- * Not cached: the sync layer decides how often to call this.
- * Specials (season 0) are skipped so they never block progress.
+ * Full show details plus every episode of every season, specials
+ * (season 0) included. Not cached: the sync layer decides how often to
+ * call this. Whether specials count is a per-show choice made later.
  */
 export async function fetchShowWithEpisodes(
   id: number,
 ): Promise<{ details: TmdbShowDetails; episodes: TmdbEpisode[] }> {
   const details = await tmdb<TmdbShowDetails>(`/tv/${id}`);
-  const seasonNumbers = details.seasons
-    .map((s) => s.season_number)
-    .filter((n) => n > 0);
+  const seasonNumbers = details.seasons.map((s) => s.season_number);
 
   // TMDB allows at most 20 appended sub-requests per call.
   const chunks: number[][] = [];
@@ -127,16 +135,21 @@ export type TmdbMovieDetails = TmdbMovieSummary & {
   status: string;
   runtime: number | null;
   genres: { id: number; name: string }[];
+  origin_country?: string[];
 };
 
-export async function searchMovies(query: string): Promise<TmdbMovieSummary[]> {
+export async function searchMovies(
+  query: string,
+  page = 1,
+): Promise<SearchPage<TmdbMovieSummary>> {
   "use cache";
   cacheLife("hours");
-  const data = await tmdb<{ results: TmdbMovieSummary[] }>("/search/movie", {
+  const data = await tmdb<TmdbPaged<TmdbMovieSummary>>("/search/movie", {
     query,
     include_adult: "false",
+    page: String(page),
   });
-  return data.results;
+  return { results: data.results, total: data.total_results, pages: data.total_pages };
 }
 
 export async function trendingMovies(): Promise<TmdbMovieSummary[]> {
@@ -182,6 +195,155 @@ export async function showRecommendations(
     `/tv/${id}/recommendations`,
   );
   return data.results;
+}
+
+export type CastMember = {
+  id: number;
+  name: string;
+  character: string;
+  profilePath: string | null;
+};
+
+export type Provider = { id: number; name: string; logoPath: string | null };
+
+export type WatchOptions = {
+  /** Page listing every option for this title in the region. */
+  link: string | null;
+  stream: Provider[];
+  free: Provider[];
+  rent: Provider[];
+  buy: Provider[];
+};
+
+export type Extras = { cast: CastMember[]; watch: WatchOptions };
+
+type TmdbProvider = {
+  provider_id: number;
+  provider_name: string;
+  logo_path: string | null;
+};
+type TmdbRegionProviders = {
+  link?: string;
+  flatrate?: TmdbProvider[];
+  free?: TmdbProvider[];
+  ads?: TmdbProvider[];
+  rent?: TmdbProvider[];
+  buy?: TmdbProvider[];
+};
+type TmdbWatchProviders = { results?: Record<string, TmdbRegionProviders> };
+
+function watchOptions(data: TmdbWatchProviders | undefined, region: string): WatchOptions {
+  const entry = data?.results?.[region];
+  const list = (items: TmdbProvider[] | undefined): Provider[] =>
+    (items ?? []).map((p) => ({
+      id: p.provider_id,
+      name: p.provider_name,
+      logoPath: p.logo_path,
+    }));
+  const stream = list(entry?.flatrate);
+  const seen = new Set(stream.map((p) => p.id));
+  return {
+    link: entry?.link ?? null,
+    stream,
+    // "free" and "with ads" are both no-cost; skip ones already under stream.
+    free: [...list(entry?.free), ...list(entry?.ads)].filter(
+      (p) => !seen.has(p.id) && seen.add(p.id),
+    ),
+    rent: list(entry?.rent),
+    buy: list(entry?.buy),
+  };
+}
+
+/** Main cast and where-to-watch options for a show. */
+export async function getShowExtras(id: number, region: string): Promise<Extras> {
+  "use cache";
+  cacheLife("days");
+  const data = await tmdb<{
+    aggregate_credits?: {
+      cast: {
+        id: number;
+        name: string;
+        profile_path: string | null;
+        roles: { character: string; episode_count: number }[];
+      }[];
+    };
+    "watch/providers"?: TmdbWatchProviders;
+  }>(`/tv/${id}`, { append_to_response: "aggregate_credits,watch/providers" });
+  return {
+    cast: (data.aggregate_credits?.cast ?? []).slice(0, 14).map((c) => ({
+      id: c.id,
+      name: c.name,
+      character:
+        [...c.roles].sort((a, b) => b.episode_count - a.episode_count)[0]
+          ?.character ?? "",
+      profilePath: c.profile_path,
+    })),
+    watch: watchOptions(data["watch/providers"], region),
+  };
+}
+
+/** Main cast and where-to-watch options for a movie. */
+export async function getMovieExtras(id: number, region: string): Promise<Extras> {
+  "use cache";
+  cacheLife("days");
+  const data = await tmdb<{
+    credits?: {
+      cast: {
+        id: number;
+        name: string;
+        character: string;
+        profile_path: string | null;
+      }[];
+    };
+    "watch/providers"?: TmdbWatchProviders;
+  }>(`/movie/${id}`, { append_to_response: "credits,watch/providers" });
+  return {
+    cast: (data.credits?.cast ?? []).slice(0, 14).map((c) => ({
+      id: c.id,
+      name: c.name,
+      character: c.character ?? "",
+      profilePath: c.profile_path,
+    })),
+    watch: watchOptions(data["watch/providers"], region),
+  };
+}
+
+/** TMDB show id for a TheTVDB show id, used when importing other apps' data. */
+export async function findShowByTvdbId(tvdbId: number): Promise<number | null> {
+  const data = await tmdb<{ tv_results: { id: number }[] }>(`/find/${tvdbId}`, {
+    external_source: "tvdb_id",
+  });
+  return data.tv_results[0]?.id ?? null;
+}
+
+/** TMDB movie id for an IMDb id such as "tt1649418", for imports. */
+export async function findMovieByImdbId(imdbId: string): Promise<number | null> {
+  const data = await tmdb<{ movie_results: { id: number }[] }>(`/find/${imdbId}`, {
+    external_source: "imdb_id",
+  });
+  return data.movie_results[0]?.id ?? null;
+}
+
+/** Uncached movie search with an optional release year, for imports. */
+export async function findMovieByName(
+  name: string,
+  year?: number,
+): Promise<TmdbMovieSummary | null> {
+  const params: Record<string, string> = { query: name, include_adult: "false" };
+  if (year) params.primary_release_year = String(year);
+  const data = await tmdb<{ results: TmdbMovieSummary[] }>("/search/movie", params);
+  return data.results[0] ?? null;
+}
+
+/** Uncached show search, for imports. Prefers an exact name match. */
+export async function findShowByName(name: string): Promise<number | null> {
+  const data = await tmdb<{ results: TmdbShowSummary[] }>("/search/tv", {
+    query: name,
+    include_adult: "false",
+  });
+  const wanted = name.trim().toLowerCase();
+  const exact = data.results.find((r) => r.name.trim().toLowerCase() === wanted);
+  return (exact ?? data.results[0])?.id ?? null;
 }
 
 export function posterUrl(path: string | null | undefined, size = "w342") {

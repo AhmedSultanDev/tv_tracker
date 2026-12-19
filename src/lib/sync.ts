@@ -24,6 +24,7 @@ async function syncShow(showId: number) {
     firstAirDate: details.first_air_date || null,
     tmdbStatus: details.status ?? "",
     genres: JSON.stringify(details.genres.map((g) => g.name)),
+    originCountry: JSON.stringify(details.origin_country ?? []),
     networks: JSON.stringify(details.networks.map((n) => n.name)),
     voteAverage: details.vote_average ?? 0,
     syncedAt: new Date(),
@@ -143,6 +144,7 @@ async function syncMovie(movieId: number) {
     runtime: details.runtime || null,
     tmdbStatus: details.status ?? "",
     genres: JSON.stringify(details.genres.map((g) => g.name)),
+    originCountry: JSON.stringify(details.origin_country ?? []),
     voteAverage: details.vote_average ?? 0,
     syncedAt: new Date(),
   };

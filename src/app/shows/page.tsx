@@ -1,32 +1,47 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { LibraryFilters } from "@/components/LibraryFilters";
 import { PageSkeleton } from "@/components/PageSkeleton";
 import { ProgressBar } from "@/components/ProgressBar";
 import { ShowCard, ShowGrid } from "@/components/ShowCard";
+import {
+  applyFilters,
+  filterOptions,
+  hasFilters,
+  readFilters,
+  type FilterParams,
+} from "@/lib/filters";
 import { getLibrary, type LibraryShow } from "@/lib/library";
 import { getCurrentUserId } from "@/lib/user";
 
 export const metadata: Metadata = { title: "Shows" };
 
-export default function ShowsPage() {
+export default function ShowsPage({
+  searchParams,
+}: {
+  searchParams: FilterParams;
+}) {
   return (
     <>
       <h1 className="mb-6 text-2xl font-semibold tracking-tight">Shows</h1>
       <Suspense fallback={<PageSkeleton />}>
-        <Library />
+        <Library searchParams={searchParams} />
       </Suspense>
     </>
   );
 }
 
-async function Library() {
+async function Library({ searchParams }: { searchParams: FilterParams }) {
+  const filters = readFilters(await searchParams);
   const userId = await getCurrentUserId();
-  const library = (await getLibrary(userId)).sort((a, b) =>
+  const everything = (await getLibrary(userId)).sort((a, b) =>
     a.name.localeCompare(b.name),
   );
+  const dated = everything.map((s) => ({ ...s, date: s.firstAirDate }));
+  const library = applyFilters(dated, filters);
 
-  if (library.length === 0) {
+  if (everything.length === 0) {
     return (
       <p className="text-muted">
         Nothing here yet.{" "}
@@ -49,6 +64,17 @@ async function Library() {
 
   return (
     <div className="space-y-10">
+      <LibraryFilters
+        path="/shows"
+        options={filterOptions(dated)}
+        current={filters}
+        shown={library.length}
+        total={everything.length}
+        yearLabel="First aired"
+      />
+      {library.length === 0 && hasFilters(filters) && (
+        <p className="text-muted">No shows match these filters.</p>
+      )}
       {groups
         .filter((g) => g.shows.length > 0)
         .map((g) => (

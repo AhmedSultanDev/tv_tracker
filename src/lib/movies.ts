@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { parseList } from "@/lib/filters";
 import type { MovieStatus } from "@/lib/statuses";
 
 export type LibraryMovie = {
@@ -6,8 +7,12 @@ export type LibraryMovie = {
   title: string;
   posterPath: string | null;
   releaseDate: string | null;
+  genres: string[];
+  countries: string[];
   runtime: number | null;
   status: MovieStatus;
+  favorite: boolean;
+  rating: number | null;
   addedAt: Date;
   watchedAt: Date | null;
 };
@@ -23,8 +28,12 @@ export async function getMovieLibrary(userId: number): Promise<LibraryMovie[]> {
     title: r.movie.title,
     posterPath: r.movie.posterPath,
     releaseDate: r.movie.releaseDate,
+    genres: parseList(r.movie.genres),
+    countries: parseList(r.movie.originCountry),
     runtime: r.movie.runtime,
     status: r.status as MovieStatus,
+    favorite: r.favorite,
+    rating: r.rating,
     addedAt: r.addedAt,
     watchedAt: r.watchedAt,
   }));
@@ -54,5 +63,9 @@ export async function getMoviePage(userId: number, movieId: number) {
     movie: { ...movie, genres: JSON.parse(movie.genres) as string[] },
     status: (userMovie?.status ?? null) as MovieStatus | null,
     watchedAt: userMovie?.watchedAt ?? null,
+    favorite: userMovie?.favorite ?? false,
+    watchCount: userMovie?.watchCount ?? 1,
+    rating: userMovie?.rating ?? null,
+    emotion: userMovie?.emotion ?? null,
   };
 }
