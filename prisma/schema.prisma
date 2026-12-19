@@ -1,0 +1,112 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id        Int      @id @default(autoincrement())
+  name      String
+  createdAt DateTime @default(now())
+
+  shows   UserShow[]
+  watched WatchedEpisode[]
+  movies  UserMovie[]
+}
+
+/// Local copy of TMDB show metadata, refreshed periodically.
+model Show {
+  id           Int       @id // TMDB tv id
+  name         String
+  overview     String    @default("")
+  posterPath   String?
+  backdropPath String?
+  firstAirDate String? // YYYY-MM-DD
+  tmdbStatus   String    @default("") // "Returning Series", "Ended", ...
+  genres       String    @default("[]") // JSON array of genre names
+  networks     String    @default("[]") // JSON array of network names
+  voteAverage  Float     @default(0)
+  syncedAt     DateTime  @default(now())
+
+  episodes Episode[]
+  users    UserShow[]
+}
+
+model Episode {
+  id        Int     @id @default(autoincrement())
+  tmdbId    Int?
+  showId    Int
+  season    Int
+  number    Int
+  name      String  @default("")
+  overview  String  @default("")
+  airDate   String? // YYYY-MM-DD, null when unannounced
+  runtime   Int? // minutes
+  stillPath String?
+
+  show    Show             @relation(fields: [showId], references: [id], onDelete: Cascade)
+  watched WatchedEpisode[]
+
+  @@unique([showId, season, number])
+  @@index([showId, airDate])
+}
+
+/// A show in a user's library. status: WATCHING | FOR_LATER | STOPPED
+model UserShow {
+  userId  Int
+  showId  Int
+  status  String   @default("WATCHING")
+  addedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  show Show @relation(fields: [showId], references: [id], onDelete: Cascade)
+
+  @@id([userId, showId])
+}
+
+model WatchedEpisode {
+  userId    Int
+  episodeId Int
+  showId    Int
+  watchedAt DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  episode Episode @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+
+  @@id([userId, episodeId])
+  @@index([userId, showId])
+}
+
+/// Local copy of TMDB movie metadata, refreshed periodically.
+model Movie {
+  id           Int      @id // TMDB movie id
+  title        String
+  overview     String   @default("")
+  posterPath   String?
+  backdropPath String?
+  releaseDate  String? // YYYY-MM-DD
+  runtime      Int? // minutes
+  tmdbStatus   String   @default("") // "Released", "Post Production", ...
+  genres       String   @default("[]") // JSON array of genre names
+  voteAverage  Float    @default(0)
+  syncedAt     DateTime @default(now())
+
+  users UserMovie[]
+}
+
+/// A movie in a user's library. status: WATCHLIST | WATCHED
+model UserMovie {
+  userId    Int
+  movieId   Int
+  status    String    @default("WATCHLIST")
+  addedAt   DateTime  @default(now())
+  watchedAt DateTime?
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movie Movie @relation(fields: [movieId], references: [id], onDelete: Cascade)
+
+  @@id([userId, movieId])
+}

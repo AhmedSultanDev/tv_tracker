@@ -1,69 +1,136 @@
-import Image from "next/image";
+import Link from "next/link";
+import { Suspense } from "react";
+import { PageSkeleton } from "@/components/PageSkeleton";
+import { Poster } from "@/components/Poster";
+import { WatchNextButton } from "@/components/WatchNextButton";
+import { daysUntil, episodeCode, formatDate, today } from "@/lib/dates";
+import { getLibrary } from "@/lib/library";
+import { refreshLibrary } from "@/lib/sync";
+import { getCurrentUserId } from "@/lib/user";
 
-export default function Home() {
+export default function HomePage() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+    <>
+      <h1 className="mb-6 text-2xl font-semibold tracking-tight">Up next</h1>
+      <Suspense fallback={<PageSkeleton />}>
+        <UpNext />
+      </Suspense>
+    </>
+  );
+}
+
+function inDays(days: number) {
+  if (days <= 0) return "today";
+  if (days === 1) return "tomorrow";
+  return `in ${days} days`;
+}
+
+async function UpNext() {
+  const userId = await getCurrentUserId();
+  await refreshLibrary(userId);
+  const library = await getLibrary(userId);
+  const watching = library.filter((s) => s.status === "WATCHING");
+
+  if (library.length === 0) {
+    return (
+      <div className="rounded-2xl border border-dashed border-line px-6 py-14 text-center">
+        <p className="text-lg font-medium">No shows yet</p>
+        <p className="mx-auto mt-1 max-w-sm text-sm text-muted">
+          Add the shows you watch and the next episode of each one will be
+          waiting here.
+        </p>
+        <Link
+          href="/search"
+          className="mt-5 inline-block rounded-full bg-accent px-5 py-2 text-sm font-semibold text-accent-ink hover:opacity-90"
+        >
+          Find a show
+        </Link>
+      </div>
+    );
+  }
+
+  const activity = (s: (typeof watching)[number]) =>
+    (s.lastWatchedAt ?? s.addedAt).getTime();
+  const ready = watching
+    .filter((s) => s.next)
+    .sort((a, b) => activity(b) - activity(a));
+  const now = today();
+  const comingUp = watching
+    .filter((s) => !s.next && s.upcoming)
+    .sort((a, b) => a.upcoming!.airDate!.localeCompare(b.upcoming!.airDate!));
+
+  return (
+    <div className="space-y-10">
+      {ready.length === 0 ? (
+        <p className="rounded-2xl bg-surface px-6 py-10 text-center text-muted">
+          You&apos;re all caught up. Nothing left to watch right now.
+        </p>
+      ) : (
+        <ul className="space-y-3">
+          {ready.map((s) => {
+            const next = s.next!;
+            const left = s.aired - s.watched;
+            const code = episodeCode(next.season, next.number);
+            return (
+              <li
+                key={s.showId}
+                className="flex items-center gap-4 rounded-xl border border-line bg-surface p-3"
+              >
+                <Link href={`/show/${s.showId}`} className="w-14 shrink-0" aria-hidden tabIndex={-1}>
+                  <Poster path={s.posterPath} name={s.name} sizes="56px" />
+                </Link>
+                <div className="min-w-0 flex-1">
+                  <Link
+                    href={`/show/${s.showId}`}
+                    className="block truncate font-semibold hover:underline"
+                  >
+                    {s.name}
+                  </Link>
+                  <p className="truncate text-sm">
+                    <span className="font-mono text-xs text-accent">{code}</span>{" "}
+                    {next.name}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted">
+                    {left === 1 ? "Last one to catch up" : `${left} episodes left`}
+                  </p>
+                </div>
+                <WatchNextButton
+                  episodeId={next.id}
+                  label={`Mark ${s.name} ${code} watched`}
+                />
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {comingUp.length > 0 && (
+        <section>
+          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-muted">
+            Coming up
+          </h2>
+          <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
+            {comingUp.map((s) => {
+              const ep = s.upcoming!;
+              return (
+                <li key={s.showId} className="flex items-baseline justify-between gap-4 px-4 py-3">
+                  <div className="min-w-0">
+                    <Link href={`/show/${s.showId}`} className="font-medium hover:underline">
+                      {s.name}
+                    </Link>{" "}
+                    <span className="font-mono text-xs text-muted">
+                      {episodeCode(ep.season, ep.number)}
+                    </span>
+                  </div>
+                  <p className="shrink-0 text-sm text-muted">
+                    {formatDate(ep.airDate)} · {inDays(daysUntil(ep.airDate!, now))}
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }
