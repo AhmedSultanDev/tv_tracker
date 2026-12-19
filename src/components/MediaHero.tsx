@@ -9,6 +9,8 @@ export function MediaHero({
   posterPath,
   backdropPath,
   facts,
+  score = 0,
+  votes = 0,
   genres,
   children,
 }: {
@@ -17,6 +19,10 @@ export function MediaHero({
   backdropPath: string | null;
   /** Short facts joined with dots, e.g. year and status. Empty ones are dropped. */
   facts: (string | null | undefined)[];
+  /** TMDB's average score out of 10. Hidden when 0 (nobody has voted). */
+  score?: number;
+  /** How many votes the score is based on. */
+  votes?: number;
   genres: string[];
   /** Action buttons. */
   children: ReactNode;
@@ -47,6 +53,22 @@ export function MediaHero({
             {title}
           </h1>
           <p className="text-sm text-muted">
+            {score > 0 && (
+              <>
+                <span className="font-semibold text-ink">
+                  <span aria-hidden className="text-amber-500">★ </span>
+                  {score.toFixed(1)}
+                </span>
+                <span>
+                  {" "}
+                  on TMDB
+                  {votes > 0
+                    ? ` (${votes.toLocaleString("en")} ${votes === 1 ? "vote" : "votes"})`
+                    : ""}
+                  {" · "}
+                </span>
+              </>
+            )}
             {facts.filter(Boolean).join(" · ")}
           </p>
           {genres.length > 0 && (

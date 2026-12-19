@@ -90,6 +90,8 @@ async function Library({ searchParams }: { searchParams: FilterParams }) {
                   href={`/show/${s.showId}`}
                   name={s.name}
                   posterPath={s.posterPath}
+                  score={s.score}
+                  votes={s.votes}
                 >
                   <ProgressBar watched={s.watched} total={s.aired} />
                   <p className="text-xs text-muted">

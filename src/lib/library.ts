@@ -18,6 +18,9 @@ export type LibraryShow = {
   firstAirDate: string | null;
   genres: string[];
   countries: string[];
+  /** TMDB's average score out of 10. */
+  score: number;
+  votes: number;
   status: ShowStatus;
   favorite: boolean;
   ended: boolean;
@@ -122,6 +125,8 @@ export async function getLibrary(userId: number): Promise<LibraryShow[]> {
       firstAirDate: u.show.firstAirDate,
       genres: parseList(u.show.genres),
       countries: parseList(u.show.originCountry),
+      score: u.show.voteAverage,
+      votes: u.show.voteCount,
       status: u.status as ShowStatus,
       favorite: u.favorite,
       ended: isEnded(u.show.tmdbStatus),
@@ -205,6 +210,7 @@ export async function getShowPage(userId: number, showId: number) {
       genres: JSON.parse(show.genres) as string[],
       networks: JSON.parse(show.networks) as string[],
       voteAverage: show.voteAverage,
+      voteCount: show.voteCount,
     },
     status: (userShow?.status ?? null) as ShowStatus | null,
     favorite: userShow?.favorite ?? false,

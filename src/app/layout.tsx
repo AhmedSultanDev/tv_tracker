@@ -17,8 +17,17 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: { default: "Cue", template: "%s · Cue" },
+  title: { default: "Ahmed Show Tracker", template: "%s · Ahmed Show Tracker" },
   description: "Track the shows and movies you watch and always know what's next.",
+  icons: { apple: "/apple-touch-icon.png" },
+  appleWebApp: {
+    capable: true,
+    title: "Ahmed Show Tracker",
+    statusBarStyle: "default",
+  },
+  // Next emits the standard `mobile-web-app-capable`; older iOS only reads
+  // the Apple-prefixed name.
+  other: { "apple-mobile-web-app-capable": "yes" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -41,6 +50,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <div className="mx-auto flex w-full max-w-5xl items-center gap-3 px-4 py-2 sm:gap-8">
             <Link
               href="/"
+              aria-label="Ahmed Show Tracker home"
               className="flex items-center gap-2 text-lg font-semibold tracking-tight"
             >
               <span
@@ -51,7 +61,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                   <path d="M3 1.5v9l7.5-4.5z" />
                 </svg>
               </span>
-              Cue
+              <span className="hidden whitespace-nowrap sm:inline">Ahmed Show Tracker</span>
             </Link>
             <Suspense fallback={<NavLinksFallback />}>
               <NavLinks />

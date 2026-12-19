@@ -62,6 +62,8 @@ function Shows({
           href={`/show/${show.id}`}
           name={show.name}
           posterPath={show.poster_path}
+          score={show.vote_average}
+          votes={show.vote_count}
         >
           <AddShowButton showId={show.id} inLibrary={followed.has(show.id)} />
         </ShowCard>
@@ -88,6 +90,8 @@ function Movies({
           href={`/movie/${movie.id}`}
           name={movie.title}
           posterPath={movie.poster_path}
+          score={movie.vote_average}
+          votes={movie.vote_count}
         >
           <MovieButton movieId={movie.id} status={statuses.get(movie.id) ?? null} />
         </ShowCard>

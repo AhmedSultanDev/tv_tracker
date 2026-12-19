@@ -27,6 +27,7 @@ async function syncShow(showId: number) {
     originCountry: JSON.stringify(details.origin_country ?? []),
     networks: JSON.stringify(details.networks.map((n) => n.name)),
     voteAverage: details.vote_average ?? 0,
+    voteCount: details.vote_count ?? 0,
     syncedAt: new Date(),
   };
   const fallbackRuntime = details.episode_run_time?.[0] ?? null;
@@ -146,6 +147,7 @@ async function syncMovie(movieId: number) {
     genres: JSON.stringify(details.genres.map((g) => g.name)),
     originCountry: JSON.stringify(details.origin_country ?? []),
     voteAverage: details.vote_average ?? 0,
+    voteCount: details.vote_count ?? 0,
     syncedAt: new Date(),
   };
   await db.movie.upsert({

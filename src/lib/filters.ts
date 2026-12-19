@@ -1,10 +1,11 @@
-/** Filtering the library by genre, country of origin, and release year or month. */
+/** Filtering by genre, country of origin, release year or month, and TMDB score. */
 
 export type FilterParams = Promise<{
   genre?: string | string[];
   country?: string | string[];
   year?: string | string[];
   month?: string | string[];
+  rating?: string | string[];
 }>;
 
 export type Filters = {
@@ -14,6 +15,8 @@ export type Filters = {
   year: string;
   /** "1" to "12", or "" for any month. */
   month: string;
+  /** Lowest TMDB score out of 10 to show, "5" to "9", or "" for any. */
+  rating: string;
 };
 
 export type FilterOptions = {
@@ -27,7 +30,11 @@ type Filterable = {
   countries: string[];
   /** Release or first-air date, YYYY-MM-DD. */
   date: string | null;
+  /** TMDB's average score out of 10; 0 when nobody has voted. */
+  score: number;
 };
+
+export const RATINGS = ["9", "8", "7", "6", "5"];
 
 export const MONTHS = [
   "January",
@@ -68,11 +75,12 @@ export function readFilters(params: Awaited<FilterParams>): Filters {
     country: /^[A-Z]{2}$/.test(first(params.country)) ? first(params.country) : "",
     year: /^\d{4}$/.test(year) ? year : "",
     month: Number.isInteger(month) && month >= 1 && month <= 12 ? String(month) : "",
+    rating: RATINGS.includes(first(params.rating)) ? first(params.rating) : "",
   };
 }
 
 export function hasFilters(f: Filters) {
-  return Boolean(f.genre || f.country || f.year || f.month);
+  return Boolean(f.genre || f.country || f.year || f.month || f.rating);
 }
 
 export function applyFilters<T extends Filterable>(items: T[], f: Filters): T[] {
@@ -82,6 +90,7 @@ export function applyFilters<T extends Filterable>(items: T[], f: Filters): T[] 
     if (f.country && !item.countries.includes(f.country)) return false;
     if (f.year && item.date?.slice(0, 4) !== f.year) return false;
     if (f.month && Number(item.date?.slice(5, 7)) !== Number(f.month)) return false;
+    if (f.rating && item.score < Number(f.rating)) return false;
     return true;
   });
 }

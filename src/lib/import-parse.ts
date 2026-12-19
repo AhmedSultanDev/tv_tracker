@@ -247,7 +247,7 @@ export function parseBackup(text: string): ImportPlan {
   if (Array.isArray(parsed)) return parseTvTimeOut(parsed);
   const data = parsed as Partial<Backup>;
   if (data.app !== "cue" || !Array.isArray(data.shows) || !Array.isArray(data.movies)) {
-    throw new Error("This JSON file is not a Cue backup or a TV Time Out export.");
+    throw new Error("This JSON file is not an Ahmed Show Tracker backup or a TV Time Out export.");
   }
   return {
     shows: data.shows,

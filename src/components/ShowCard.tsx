@@ -7,20 +7,29 @@ export function ShowCard({
   href,
   name,
   posterPath,
+  score = 0,
+  votes = 0,
   children,
 }: {
   /** Page the tile opens, e.g. "/show/123". */
   href: string;
   name: string;
   posterPath: string | null;
+  /** TMDB's average score out of 10, and how many votes it is based on. */
+  score?: number;
+  votes?: number;
   children?: ReactNode;
 }) {
   return (
     <li className="flex flex-col gap-2">
       <Link
         href={href}
-        className="group block rounded-lg"
-        aria-label={name}
+        className="group relative block rounded-lg"
+        aria-label={
+          score > 0
+            ? `${name}, TMDB score ${score.toFixed(1)}${votes > 0 ? ` from ${votes.toLocaleString("en")} votes` : ""}`
+            : name
+        }
       >
         <Poster
           path={posterPath}
@@ -28,6 +37,23 @@ export function ShowCard({
           sizes="(min-width: 1024px) 180px, (min-width: 640px) 22vw, 45vw"
           className="transition-transform group-hover:-translate-y-0.5"
         />
+        {score > 0 && (
+          // Dark plate so the badge reads on any poster, in either theme.
+          <span
+            aria-hidden
+            className="absolute right-1.5 top-1.5 flex items-center gap-1 rounded-md bg-black/80 px-1.5 py-0.5 text-xs font-semibold text-white shadow-sm ring-1 ring-white/15 transition-transform group-hover:-translate-y-0.5"
+          >
+            <svg viewBox="0 0 16 16" className="size-3 fill-amber-400">
+              <path d="M8 1.3l2.06 4.18 4.61.67-3.33 3.25.78 4.6L8 11.83 3.88 14l.78-4.6L1.33 6.15l4.61-.67L8 1.3z" />
+            </svg>
+            {score.toFixed(1)}
+            {votes > 0 && (
+              <span className="font-normal text-white/70">
+                ({votes.toLocaleString("en")})
+              </span>
+            )}
+          </span>
+        )}
       </Link>
       <div className="space-y-1.5">
         <Link

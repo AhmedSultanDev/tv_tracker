@@ -59,7 +59,7 @@ async function Episode({ params }: { params: Params }) {
 
   return (
     <article className="mx-auto max-w-3xl">
-      <title>{`${show.name} ${episodeCode(season, number)} · Cue`}</title>
+      <title>{`${show.name} ${episodeCode(season, number)} · Ahmed Show Tracker`}</title>
       <p className="mb-4 text-sm">
         <Link href={`/show/${showId}`} className="text-muted hover:text-ink hover:underline">
           ← {show.name}

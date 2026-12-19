@@ -94,6 +94,8 @@ async function Library({ searchParams }: { searchParams: FilterParams }) {
                   href={`/movie/${m.movieId}`}
                   name={m.title}
                   posterPath={m.posterPath}
+                  score={m.score}
+                  votes={m.votes}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs text-muted">
@@ -130,6 +132,8 @@ async function Library({ searchParams }: { searchParams: FilterParams }) {
                 href={`/movie/${m.movieId}`}
                 name={m.title}
                 posterPath={m.posterPath}
+                score={m.score}
+                votes={m.votes}
               >
                 <span className="text-xs text-muted">
                   {m.releaseDate?.slice(0, 4) ?? ""}

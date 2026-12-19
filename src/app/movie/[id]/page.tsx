@@ -54,7 +54,7 @@ async function Movie({ params }: { params: Params }) {
 
   return (
     <article>
-      <title>{`${movie.title} · Cue`}</title>
+      <title>{`${movie.title} · Ahmed Show Tracker`}</title>
       <MediaHero
         title={movie.title}
         posterPath={movie.posterPath}
@@ -64,6 +64,8 @@ async function Movie({ params }: { params: Params }) {
           formatRuntime(movie.runtime),
           movie.tmdbStatus !== "Released" ? movie.tmdbStatus : null,
         ]}
+        score={movie.voteAverage}
+        votes={movie.voteCount}
         genres={movie.genres}
       >
         <MovieControl movieId={movie.id} status={status} />

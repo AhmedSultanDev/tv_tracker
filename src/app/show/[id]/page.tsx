@@ -50,7 +50,7 @@ async function Show({ params }: { params: Params }) {
 
   return (
     <article>
-      <title>{`${show.name} · Cue`}</title>
+      <title>{`${show.name} · Ahmed Show Tracker`}</title>
       <MediaHero
         title={show.name}
         posterPath={show.posterPath}
@@ -60,6 +60,8 @@ async function Show({ params }: { params: Params }) {
           show.tmdbStatus,
           show.networks.slice(0, 2).join(", "),
         ]}
+        score={show.voteAverage}
+        votes={show.voteCount}
         genres={show.genres}
       >
         <StatusControl showId={show.id} showName={show.name} status={status} />

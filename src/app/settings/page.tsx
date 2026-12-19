@@ -88,7 +88,7 @@ export default function SettingsPage() {
           title="Import"
           description={
             <>
-              Restore a Cue backup (.json), or bring in your TV Time history:
+              Restore an Ahmed Show Tracker backup (.json), or bring in your TV Time history:
               either the series and movies .json files from a “TV Time Out”
               export, or the .csv files from TV Time&apos;s own data export.
               Choose several files at once if you like. You&apos;ll see what

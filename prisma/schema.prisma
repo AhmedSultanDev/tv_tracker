@@ -36,6 +36,7 @@ model Show {
   originCountry String  @default("[]") // JSON array of ISO country codes
   networks     String   @default("[]") // JSON array of network names
   voteAverage  Float    @default(0)
+  voteCount    Int      @default(0)
   syncedAt     DateTime @default(now())
 
   episodes  Episode[]
@@ -109,6 +110,7 @@ model Movie {
   genres       String   @default("[]") // JSON array of genre names
   originCountry String  @default("[]") // JSON array of ISO country codes
   voteAverage  Float    @default(0)
+  voteCount    Int      @default(0)
   syncedAt     DateTime @default(now())
 
   users     UserMovie[]

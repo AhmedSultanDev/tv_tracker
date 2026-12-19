@@ -2,14 +2,20 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AddShowButton } from "@/components/AddShowButton";
+import { LibraryFilters } from "@/components/LibraryFilters";
 import { MovieButton } from "@/components/MovieButton";
 import { PageSkeleton } from "@/components/PageSkeleton";
 import { SearchBox, SearchBoxFallback } from "@/components/SearchBox";
 import { ShowCard, ShowGrid } from "@/components/ShowCard";
 import { ShowMoreButton } from "@/components/ShowMoreButton";
+import { hasFilters, readFilters } from "@/lib/filters";
 import { getFollowedShowIds } from "@/lib/library";
 import { getMovieStatuses } from "@/lib/movies";
 import {
+  countryList,
+  discoverTitles,
+  genreList,
+  movieCountries,
   searchMovies,
   searchShows,
   trendingMovies,
@@ -29,6 +35,11 @@ type SearchParams = Promise<{
   q?: string | string[];
   type?: string | string[];
   more?: string | string[];
+  genre?: string | string[];
+  country?: string | string[];
+  year?: string | string[];
+  month?: string | string[];
+  rating?: string | string[];
 }>;
 
 export default function SearchPage({
@@ -79,44 +90,157 @@ async function withMorePages<T extends { id: number }>(
     .filter((r) => !seen.has(r.id) && seen.add(r.id));
 }
 
+/**
+ * A name search on TMDB can only be narrowed by year. Genre, country,
+ * month and score are applied here to the results already loaded, so more pages are
+ * fetched at a time to have enough left after filtering.
+ */
+const PAGES_WHEN_NARROWING = 5;
+
+const FIRST_YEAR = 1920;
+
 async function Results({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
   const query = first(params.q).trim().slice(0, 100);
   const tab = first(params.type) === "movies" ? "movies" : "shows";
-  const wanted = Number(first(params.more));
-  const pageCount =
-    Number.isInteger(wanted) && wanted > 1 ? Math.min(wanted, MAX_PAGES) : 1;
+  const kind = tab === "shows" ? "tv" : "movie";
 
-  // The first page of both kinds is fetched (and cached) so each tab can
-  // show its total.
-  const [shows, movies, userId] = await Promise.all([
-    query ? searchShows(query) : trendingShows().then(asPage),
-    query ? searchMovies(query) : trendingMovies().then(asPage),
+  const [genres, countries, userId] = await Promise.all([
+    genreList(kind),
+    countryList(),
     getCurrentUserId(),
   ]);
+  const asked = readFilters(params);
+  // Shows and movies have different genres; one that does not exist on
+  // this tab is dropped. A month only means something within a year.
+  const genre = genres.find((g) => g.name === asked.genre) ?? null;
+  const filters = {
+    ...asked,
+    genre: genre?.name ?? "",
+    month: asked.year ? asked.month : "",
+  };
+  const filtered = hasFilters(filters);
+  const narrowing = Boolean(
+    query &&
+      (filters.genre || filters.country || filters.month || filters.rating),
+  );
+
+  const step = narrowing ? PAGES_WHEN_NARROWING : 1;
+  const wanted = Number(first(params.more));
+  const steps = Number.isInteger(wanted) && wanted > 1 ? Math.min(wanted, MAX_PAGES) : 1;
+  const pageCount = Math.min(steps * step, MAX_PAGES);
+
+  const showPage = (page: number): Promise<Paged<TmdbShowSummary>> =>
+    query
+      ? searchShows(query, page, filters.year)
+      : filtered
+        ? discoverTitles("tv", genre?.id ?? null, filters.country, filters.year, filters.month, filters.rating, page)
+        : trendingShows().then(asPage);
+  const moviePage = (page: number): Promise<Paged<TmdbMovieSummary>> =>
+    query
+      ? searchMovies(query, page, filters.year)
+      : filtered
+        ? discoverTitles("movie", genre?.id ?? null, filters.country, filters.year, filters.month, filters.rating, page)
+        : trendingMovies().then(asPage);
+
+  // Tab totals are only meaningful for a plain name search, where both
+  // kinds are fetched (and cached) to count them.
+  const showTotals = Boolean(query) && !filtered;
+  const [shows, movies] = await Promise.all([
+    tab === "shows" || showTotals ? showPage(1) : null,
+    tab === "movies" || showTotals ? moviePage(1) : null,
+  ]);
+
+  const keep: Record<string, string> = {};
+  if (query) keep.q = query;
+  if (tab === "movies") keep.type = "movies";
 
   const href = (type: string, more = 1) => {
     const next = new URLSearchParams();
     if (query) next.set("q", query);
     if (type === "movies") next.set("type", "movies");
+    for (const [key, value] of Object.entries(asked)) {
+      if (value) next.set(key, value);
+    }
     if (more > 1) next.set("more", String(more));
     const text = next.toString();
     return text ? `/search?${text}` : "/search";
   };
   const tabs = [
-    { id: "shows", label: "Shows", total: shows.total },
-    { id: "movies", label: "Movies", total: movies.total },
+    { id: "shows", label: "Shows", total: shows?.total },
+    { id: "movies", label: "Movies", total: movies?.total },
   ];
 
-  const active = tab === "shows" ? shows : movies;
+  const active = (tab === "shows" ? shows : movies)!;
   const loadedPages = Math.min(pageCount, active.pages);
   const canLoadMore = loadedPages < Math.min(active.pages, MAX_PAGES);
 
+  const month = Number(filters.month);
+  const minScore = Number(filters.rating);
+  const keeps = (
+    item: { genre_ids?: number[]; vote_average: number },
+    date: string | undefined,
+  ) =>
+    (!genre || (item.genre_ids ?? []).includes(genre.id)) &&
+    (!minScore || item.vote_average >= minScore) &&
+    (!month || Number(date?.slice(5, 7)) === month);
+
+  let showResults: TmdbShowSummary[] = [];
+  let movieResults: TmdbMovieSummary[] = [];
+  if (tab === "shows") {
+    showResults = await withMorePages(shows!, pageCount, showPage);
+    if (narrowing) {
+      showResults = showResults.filter(
+        (s) =>
+          keeps(s, s.first_air_date) &&
+          (!filters.country || (s.origin_country ?? []).includes(filters.country)),
+      );
+    }
+  } else {
+    movieResults = await withMorePages(movies!, pageCount, moviePage);
+    if (narrowing) {
+      movieResults = movieResults.filter((m) => keeps(m, m.release_date));
+      if (filters.country) {
+        const kept: TmdbMovieSummary[] = [];
+        for (let i = 0; i < movieResults.length; i += 20) {
+          const batch = movieResults.slice(i, i + 20);
+          const origins = await Promise.all(
+            batch.map((m) => movieCountries(m.id).catch(() => [] as string[])),
+          );
+          batch.forEach((m, j) => {
+            if (origins[j].includes(filters.country)) kept.push(m);
+          });
+        }
+        movieResults = kept;
+      }
+    }
+  }
+
+  const thisYear = new Date().getFullYear() + 1;
+  const years = Array.from({ length: thisYear - FIRST_YEAR + 1 }, (_, i) =>
+    String(thisYear - i),
+  );
+  const heading = query
+    ? `Results for “${query}”`
+    : filtered
+      ? `Most popular · ${active.total.toLocaleString("en")} ${tab}`
+      : "Trending this week";
+
   return (
     <>
+      <div className="mb-5">
+        <LibraryFilters
+          path="/search"
+          keep={keep}
+          options={{ genres: genres.map((g) => g.name), countries, years }}
+          current={filters}
+          monthNeedsYear
+          yearLabel={tab === "shows" ? "First aired" : "Released"}
+        />
+      </div>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-sm font-semibold uppercase tracking-wider text-muted">
-          {query ? `Results for “${query}”` : "Trending this week"}
+          {heading}
         </h2>
         <nav
           aria-label="Result type"
@@ -134,43 +258,42 @@ async function Results({ searchParams }: { searchParams: SearchParams }) {
               }`}
             >
               {t.label}
-              {query ? ` (${t.total.toLocaleString("en")})` : ""}
+              {showTotals && t.total !== undefined
+                ? ` (${t.total.toLocaleString("en")})`
+                : ""}
             </Link>
           ))}
         </nav>
       </div>
 
       {tab === "shows" ? (
-        <ShowResults
-          shows={await withMorePages(shows, pageCount, (p) => searchShows(query, p))}
-          userId={userId}
-        />
+        <ShowResults shows={showResults} userId={userId} filtered={filtered} />
       ) : (
-        <MovieResults
-          movies={await withMorePages(movies, pageCount, (p) => searchMovies(query, p))}
-          userId={userId}
-        />
+        <MovieResults movies={movieResults} userId={userId} filtered={filtered} />
       )}
 
       {canLoadMore && (
         <div className="mt-8 text-center">
-          <ShowMoreButton href={href(tab, loadedPages + 1)} />
+          <ShowMoreButton href={href(tab, Math.floor(loadedPages / step) + 1)} />
         </div>
       )}
-      {query && !canLoadMore && active.pages > MAX_PAGES && (
+      {!canLoadMore && active.pages > MAX_PAGES && (
         <p className="mt-8 text-center text-sm text-muted">
-          Showing the first {MAX_PAGES * 20} results. Add another word to narrow
-          the search.
+          {query
+            ? `Showing the first ${MAX_PAGES * 20} results. Add another word to narrow the search.`
+            : `Showing the ${MAX_PAGES * 20} most popular. Add a filter to narrow it down.`}
         </p>
       )}
     </>
   );
 }
 
-function NoResults({ kind }: { kind: string }) {
+function NoResults({ kind, filtered }: { kind: string; filtered: boolean }) {
   return (
     <p className="text-muted">
-      No {kind} match that. Check the spelling or try a shorter name.
+      {filtered
+        ? `No ${kind} match these filters. Try removing one.`
+        : `No ${kind} match that. Check the spelling or try a shorter name.`}
     </p>
   );
 }
@@ -178,11 +301,13 @@ function NoResults({ kind }: { kind: string }) {
 async function ShowResults({
   shows,
   userId,
+  filtered,
 }: {
   shows: TmdbShowSummary[];
   userId: number;
+  filtered: boolean;
 }) {
-  if (shows.length === 0) return <NoResults kind="shows" />;
+  if (shows.length === 0) return <NoResults kind="shows" filtered={filtered} />;
   const followed = await getFollowedShowIds(userId);
   return (
     <ShowGrid>
@@ -192,6 +317,8 @@ async function ShowResults({
           href={`/show/${show.id}`}
           name={show.name}
           posterPath={show.poster_path}
+          score={show.vote_average}
+          votes={show.vote_count}
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs text-muted">
@@ -208,11 +335,13 @@ async function ShowResults({
 async function MovieResults({
   movies,
   userId,
+  filtered,
 }: {
   movies: TmdbMovieSummary[];
   userId: number;
+  filtered: boolean;
 }) {
-  if (movies.length === 0) return <NoResults kind="movies" />;
+  if (movies.length === 0) return <NoResults kind="movies" filtered={filtered} />;
   const statuses = await getMovieStatuses(userId);
   return (
     <ShowGrid>
@@ -222,6 +351,8 @@ async function MovieResults({
           href={`/movie/${movie.id}`}
           name={movie.title}
           posterPath={movie.poster_path}
+          score={movie.vote_average}
+          votes={movie.vote_count}
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs text-muted">

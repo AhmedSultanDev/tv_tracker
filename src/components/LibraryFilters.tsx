@@ -2,7 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
-import { MONTHS, type FilterOptions, type Filters } from "@/lib/filters";
+import {
+  MONTHS,
+  RATINGS,
+  hasFilters,
+  type FilterOptions,
+  type Filters,
+} from "@/lib/filters";
 
 const selectClass =
   "h-9 rounded-full border border-line bg-surface px-3 text-sm text-ink hover:border-ink focus:border-accent focus:outline-none";
@@ -12,6 +18,8 @@ export function LibraryFilters({
   path,
   options,
   current,
+  keep,
+  monthNeedsYear = false,
   shown,
   total,
   yearLabel,
@@ -19,19 +27,22 @@ export function LibraryFilters({
   path: string;
   options: FilterOptions;
   current: Filters;
-  shown: number;
-  total: number;
+  /** Other address parameters to carry along, such as the search text. */
+  keep?: Record<string, string>;
+  /** Set when a month can only be chosen together with a year. */
+  monthNeedsYear?: boolean;
+  shown?: number;
+  total?: number;
   /** What the year and month refer to, e.g. "Released". */
   yearLabel: string;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const active = Boolean(
-    current.genre || current.country || current.year || current.month,
-  );
+  const active = hasFilters(current);
 
   function go(next: Filters) {
-    const query = new URLSearchParams();
+    const query = new URLSearchParams(keep);
+    if (monthNeedsYear && !next.year) next = { ...next, month: "" };
     for (const [key, value] of Object.entries(next)) {
       if (value) query.set(key, value);
     }
@@ -91,7 +102,11 @@ export function LibraryFilters({
         aria-label={`${yearLabel}, month`}
         value={current.month}
         onChange={set("month")}
-        className={selectClass}
+        disabled={monthNeedsYear && !current.year}
+        title={
+          monthNeedsYear && !current.year ? "Choose a year first" : undefined
+        }
+        className={`${selectClass} disabled:opacity-50 disabled:hover:border-line`}
       >
         <option value="">Any month</option>
         {MONTHS.map((name, i) => (
@@ -100,18 +115,33 @@ export function LibraryFilters({
           </option>
         ))}
       </select>
+      <select
+        aria-label="TMDB score"
+        value={current.rating}
+        onChange={set("rating")}
+        className={selectClass}
+      >
+        <option value="">Any score</option>
+        {RATINGS.map((r) => (
+          <option key={r} value={r}>
+            {r}+ on TMDB
+          </option>
+        ))}
+      </select>
       {active && (
         <>
           <button
             type="button"
-            onClick={() => go({ genre: "", country: "", year: "", month: "" })}
+            onClick={() => go({ genre: "", country: "", year: "", month: "", rating: "" })}
             className="h-9 rounded-full px-3 text-sm text-muted hover:text-ink"
           >
             Clear
           </button>
-          <span className="text-sm text-muted" aria-live="polite">
-            {shown} of {total}
-          </span>
+          {shown !== undefined && total !== undefined && (
+            <span className="text-sm text-muted" aria-live="polite">
+              {shown} of {total}
+            </span>
+          )}
         </>
       )}
     </div>

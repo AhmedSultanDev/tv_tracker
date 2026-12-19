@@ -16,7 +16,7 @@ const primary =
 const secondary =
   "rounded-full border border-line px-4 py-2 text-sm font-medium hover:bg-line/50";
 
-/** Import a Cue backup or a TV Time data export, one title at a time. */
+/** Import an Ahmed Show Tracker backup or a TV Time data export, one title at a time. */
 export function ImportPanel() {
   const [phase, setPhase] = useState<Phase>({ step: "idle" });
   const [error, setError] = useState<string | null>(null);
@@ -33,7 +33,7 @@ export function ImportPanel() {
           .map(async (f) => ({ name: f.name, text: await f.text() })),
       );
       if (loaded.length === 0) {
-        setError("Choose .csv files from a TV Time export, or a Cue .json backup.");
+        setError("Choose .csv files from a TV Time export, or an Ahmed Show Tracker .json backup.");
         return;
       }
       const plan = buildPlan(loaded);

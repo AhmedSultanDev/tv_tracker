@@ -38,7 +38,7 @@ async function List({ params }: { params: Params }) {
 
   return (
     <>
-      <title>{`${name} · Cue`}</title>
+      <title>{`${name} · Ahmed Show Tracker`}</title>
       <p className="mb-3 text-sm">
         <Link href="/lists" className="text-muted hover:text-ink hover:underline">
           ← Lists

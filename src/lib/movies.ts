@@ -9,6 +9,9 @@ export type LibraryMovie = {
   releaseDate: string | null;
   genres: string[];
   countries: string[];
+  /** TMDB's average score out of 10. */
+  score: number;
+  votes: number;
   runtime: number | null;
   status: MovieStatus;
   favorite: boolean;
@@ -30,6 +33,8 @@ export async function getMovieLibrary(userId: number): Promise<LibraryMovie[]> {
     releaseDate: r.movie.releaseDate,
     genres: parseList(r.movie.genres),
     countries: parseList(r.movie.originCountry),
+    score: r.movie.voteAverage,
+    votes: r.movie.voteCount,
     runtime: r.movie.runtime,
     status: r.status as MovieStatus,
     favorite: r.favorite,

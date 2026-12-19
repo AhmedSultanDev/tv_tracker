@@ -30,9 +30,11 @@ export function SearchBox() {
     if (!submitted && query.length > 0 && query.length < MIN_LENGTH) return;
     if (query === urlQuery) return;
     startTransition(() => {
-      const next = new URLSearchParams();
+      // Keep the tab and any filters; start again from the first page.
+      const next = new URLSearchParams(searchParams);
+      next.delete("more");
       if (query) next.set("q", query);
-      if (movies) next.set("type", "movies");
+      else next.delete("q");
       const text = next.toString();
       router.replace(text ? `/search?${text}` : "/search", { scroll: false });
     });

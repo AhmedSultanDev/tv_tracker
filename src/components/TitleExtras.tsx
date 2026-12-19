@@ -1,5 +1,18 @@
 import Image from "next/image";
-import { getMovieExtras, getShowExtras, posterUrl, type Provider } from "@/lib/tmdb";
+import { AddShowButton } from "@/components/AddShowButton";
+import { MovieButton } from "@/components/MovieButton";
+import { ShowCard, ShowRow } from "@/components/ShowCard";
+import { TrailerPlayer } from "@/components/TrailerPlayer";
+import { getFollowedShowIds } from "@/lib/library";
+import { getMovieStatuses } from "@/lib/movies";
+import {
+  getMovieExtras,
+  getShowExtras,
+  movieRecommendations,
+  posterUrl,
+  showRecommendations,
+  type Provider,
+} from "@/lib/tmdb";
 import { getCurrentUserId, getSettings } from "@/lib/user";
 
 const regionName = new Intl.DisplayNames(["en"], { type: "region" });
@@ -31,7 +44,78 @@ function Providers({ title, items }: { title: string; items: Provider[] }) {
 
 const heading = "mb-3 text-sm font-semibold uppercase tracking-wider text-muted";
 
-/** Where to watch and main cast for a show or movie. */
+/** A row of titles TMDB suggests for people who liked this one. */
+async function MoreLikeThis({
+  kind,
+  id,
+  userId,
+}: {
+  kind: "show" | "movie";
+  id: number;
+  userId: number;
+}) {
+  type Tile = {
+    id: number;
+    name: string;
+    posterPath: string | null;
+    score: number;
+    votes: number | undefined;
+  };
+  let tiles: Tile[];
+  try {
+    tiles =
+      kind === "show"
+        ? (await showRecommendations(id)).map((s) => ({
+            id: s.id,
+            name: s.name,
+            posterPath: s.poster_path,
+            score: s.vote_average,
+            votes: s.vote_count,
+          }))
+        : (await movieRecommendations(id)).map((m) => ({
+            id: m.id,
+            name: m.title,
+            posterPath: m.poster_path,
+            score: m.vote_average,
+            votes: m.vote_count,
+          }));
+  } catch {
+    // Suggestions are a bonus: the page is still useful without them.
+    return null;
+  }
+  if (tiles.length === 0) return null;
+
+  const [followed, statuses] = await Promise.all([
+    kind === "show" ? getFollowedShowIds(userId) : null,
+    kind === "movie" ? getMovieStatuses(userId) : null,
+  ]);
+
+  return (
+    <section>
+      <h2 className={heading}>More like this</h2>
+      <ShowRow>
+        {tiles.map((t) => (
+          <ShowCard
+            key={t.id}
+            href={`/${kind}/${t.id}`}
+            name={t.name}
+            posterPath={t.posterPath}
+            score={t.score}
+            votes={t.votes}
+          >
+            {followed ? (
+              <AddShowButton showId={t.id} inLibrary={followed.has(t.id)} />
+            ) : (
+              <MovieButton movieId={t.id} status={statuses?.get(t.id) ?? null} />
+            )}
+          </ShowCard>
+        ))}
+      </ShowRow>
+    </section>
+  );
+}
+
+/** Trailer, where to watch, main cast and suggestions for a show or movie. */
 export async function TitleExtras({
   kind,
   id,
@@ -51,12 +135,19 @@ export async function TitleExtras({
     // Extras are a bonus: the page is still useful without them.
     return null;
   }
-  const { watch, cast } = extras;
+  const { watch, cast, trailer } = extras;
   const anywhere =
     watch.stream.length + watch.free.length + watch.rent.length + watch.buy.length > 0;
 
   return (
     <div className="space-y-8">
+      {trailer && (
+        <section>
+          <h2 className={heading}>Trailer</h2>
+          <TrailerPlayer videoKey={trailer.key} title={trailer.name} />
+        </section>
+      )}
+
       <section>
         <h2 className={heading}>Where to watch</h2>
         {anywhere ? (
@@ -100,6 +191,8 @@ export async function TitleExtras({
           </ul>
         </section>
       )}
+
+      <MoreLikeThis kind={kind} id={id} userId={userId} />
     </div>
   );
 }
