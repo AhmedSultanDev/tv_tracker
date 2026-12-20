@@ -1,6 +1,8 @@
 /** Filtering by genre, country of origin, release year or month, and TMDB score. */
 
 export type FilterParams = Promise<{
+  /** Text to find in the title. */
+  q?: string | string[];
   genre?: string | string[];
   country?: string | string[];
   year?: string | string[];
@@ -77,6 +79,30 @@ export function readFilters(params: Awaited<FilterParams>): Filters {
     month: Number.isInteger(month) && month >= 1 && month <= 12 ? String(month) : "",
     rating: RATINGS.includes(first(params.rating)) ? first(params.rating) : "",
   };
+}
+
+/** The text typed into a library page's search field. */
+export function readQuery(params: Awaited<FilterParams>): string {
+  return first(params.q).trim().slice(0, 100);
+}
+
+/** Lower case with accents removed, so "pokemon" finds "Pokémon". */
+function plain(text: string) {
+  return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
+
+/** Keep the items whose title contains every word of the query, in any order. */
+export function searchTitles<T>(
+  items: T[],
+  query: string,
+  titleOf: (item: T) => string,
+): T[] {
+  const words = plain(query).split(/\s+/).filter(Boolean);
+  if (words.length === 0) return items;
+  return items.filter((item) => {
+    const title = plain(titleOf(item));
+    return words.every((word) => title.includes(word));
+  });
 }
 
 export function hasFilters(f: Filters) {

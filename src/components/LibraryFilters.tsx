@@ -11,7 +11,7 @@ import {
 } from "@/lib/filters";
 
 const selectClass =
-  "h-9 rounded-full border border-line bg-surface px-3 text-sm text-ink hover:border-ink focus:border-accent focus:outline-none";
+  "h-9 max-w-56 shrink-0 rounded-full border border-line bg-surface px-3 text-sm text-ink hover:border-ink focus:border-accent focus:outline-none";
 
 /** Dropdowns that narrow the library. The choice lives in the page address. */
 export function LibraryFilters({
@@ -56,8 +56,9 @@ export function LibraryFilters({
     go({ ...current, [key]: event.target.value });
 
   return (
+    // One swipeable row on phones; wraps onto more lines from tablet up.
     <div
-      className={`flex flex-wrap items-center gap-2 ${pending ? "opacity-70" : ""}`}
+      className={`no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 ${pending ? "opacity-70" : ""}`}
     >
       <select
         aria-label="Genre"
@@ -133,12 +134,12 @@ export function LibraryFilters({
           <button
             type="button"
             onClick={() => go({ genre: "", country: "", year: "", month: "", rating: "" })}
-            className="h-9 rounded-full px-3 text-sm text-muted hover:text-ink"
+            className="h-9 shrink-0 rounded-full px-3 text-sm text-muted hover:text-ink"
           >
             Clear
           </button>
           {shown !== undefined && total !== undefined && (
-            <span className="text-sm text-muted" aria-live="polite">
+            <span className="shrink-0 whitespace-nowrap text-sm text-muted" aria-live="polite">
               {shown} of {total}
             </span>
           )}

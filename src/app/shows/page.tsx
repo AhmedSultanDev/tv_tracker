@@ -2,6 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { LibraryFilters } from "@/components/LibraryFilters";
+import {
+  LibrarySearch,
+  LibrarySearchFallback,
+} from "@/components/LibrarySearch";
 import { PageSkeleton } from "@/components/PageSkeleton";
 import { ProgressBar } from "@/components/ProgressBar";
 import { ShowCard, ShowGrid } from "@/components/ShowCard";
@@ -10,6 +14,8 @@ import {
   filterOptions,
   hasFilters,
   readFilters,
+  readQuery,
+  searchTitles,
   type FilterParams,
 } from "@/lib/filters";
 import { getLibrary, type LibraryShow } from "@/lib/library";
@@ -24,7 +30,10 @@ export default function ShowsPage({
 }) {
   return (
     <>
-      <h1 className="mb-6 text-2xl font-semibold tracking-tight">Shows</h1>
+      <h1 className="mb-4 text-2xl font-semibold tracking-tight">Shows</h1>
+      <Suspense fallback={<LibrarySearchFallback placeholder="Search your shows" />}>
+        <LibrarySearch path="/shows" placeholder="Search your shows" />
+      </Suspense>
       <Suspense fallback={<PageSkeleton />}>
         <Library searchParams={searchParams} />
       </Suspense>
@@ -33,13 +42,15 @@ export default function ShowsPage({
 }
 
 async function Library({ searchParams }: { searchParams: FilterParams }) {
-  const filters = readFilters(await searchParams);
+  const params = await searchParams;
+  const filters = readFilters(params);
+  const query = readQuery(params);
   const userId = await getCurrentUserId();
   const everything = (await getLibrary(userId)).sort((a, b) =>
     a.name.localeCompare(b.name),
   );
   const dated = everything.map((s) => ({ ...s, date: s.firstAirDate }));
-  const library = applyFilters(dated, filters);
+  const library = searchTitles(applyFilters(dated, filters), query, (s) => s.name);
 
   if (everything.length === 0) {
     return (
@@ -68,12 +79,17 @@ async function Library({ searchParams }: { searchParams: FilterParams }) {
         path="/shows"
         options={filterOptions(dated)}
         current={filters}
+        keep={query ? { q: query } : undefined}
         shown={library.length}
         total={everything.length}
         yearLabel="First aired"
       />
-      {library.length === 0 && hasFilters(filters) && (
-        <p className="text-muted">No shows match these filters.</p>
+      {library.length === 0 && (query || hasFilters(filters)) && (
+        <p className="text-muted">
+          {query
+            ? `None of your shows match “${query}”${hasFilters(filters) ? " with these filters" : ""}.`
+            : "No shows match these filters."}
+        </p>
       )}
       {groups
         .filter((g) => g.shows.length > 0)

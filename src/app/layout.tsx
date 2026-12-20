@@ -1,9 +1,14 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AlertBell, AlertBellFallback } from "@/components/AlertBell";
-import { NavLinks, NavLinksFallback } from "@/components/NavLinks";
+import {
+  NavLinks,
+  NavLinksFallback,
+  TabBar,
+  TabBarFallback,
+} from "@/components/NavLinks";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -30,6 +35,16 @@ export const metadata: Metadata = {
   other: { "apple-mobile-web-app-capable": "yes" },
 };
 
+export const viewport: Viewport = {
+  // Draw under the notch and home indicator; the safe-area padding in
+  // globals.css keeps content clear of them.
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f5f2ec" },
+    { media: "(prefers-color-scheme: dark)", color: "#131211" },
+  ],
+};
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
@@ -46,11 +61,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         />
       </head>
       <body className="flex min-h-full flex-col">
-        <header className="sticky top-0 z-20 border-b border-line bg-bg/90 backdrop-blur">
+        <header className="app-header sticky top-0 z-20 border-b border-line bg-bg/90 backdrop-blur">
           <div className="mx-auto flex w-full max-w-5xl items-center gap-3 px-4 py-2 sm:gap-8">
             <Link
               href="/"
-              aria-label="Ahmed Show Tracker home"
               className="flex items-center gap-2 text-lg font-semibold tracking-tight"
             >
               <span
@@ -61,7 +75,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                   <path d="M3 1.5v9l7.5-4.5z" />
                 </svg>
               </span>
-              <span className="hidden whitespace-nowrap sm:inline">Ahmed Show Tracker</span>
+              <span className="whitespace-nowrap">Ahmed Show Tracker</span>
             </Link>
             <Suspense fallback={<NavLinksFallback />}>
               <NavLinks />
@@ -73,7 +87,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <Link
                 href="/settings"
                 aria-label="Settings"
-                className="grid size-9 place-items-center rounded-full text-muted hover:bg-line/60 hover:text-ink"
+                className="grid size-11 place-items-center rounded-full text-muted hover:bg-line/60 hover:text-ink sm:size-9"
               >
                 <svg viewBox="0 0 20 20" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
                   <circle cx="10" cy="10" r="2.6" />
@@ -83,13 +97,16 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             </div>
           </div>
         </header>
-        <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">
+        <main className="app-main mx-auto w-full max-w-5xl flex-1 px-4 py-8">
           {children}
         </main>
-        <footer className="mx-auto w-full max-w-5xl px-4 py-6 text-xs text-muted">
+        <footer className="app-footer mx-auto w-full max-w-5xl px-4 py-6 text-xs text-muted">
           This product uses the TMDB API but is not endorsed or certified by
           TMDB.
         </footer>
+        <Suspense fallback={<TabBarFallback />}>
+          <TabBar />
+        </Suspense>
       </body>
     </html>
   );

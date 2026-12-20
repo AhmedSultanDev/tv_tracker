@@ -2,6 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { LibraryFilters } from "@/components/LibraryFilters";
+import {
+  LibrarySearch,
+  LibrarySearchFallback,
+} from "@/components/LibrarySearch";
 import { MovieButton } from "@/components/MovieButton";
 import { PageSkeleton } from "@/components/PageSkeleton";
 import { ShowCard, ShowGrid } from "@/components/ShowCard";
@@ -11,6 +15,8 @@ import {
   filterOptions,
   hasFilters,
   readFilters,
+  readQuery,
+  searchTitles,
   type FilterParams,
 } from "@/lib/filters";
 import { getMovieLibrary } from "@/lib/movies";
@@ -25,7 +31,10 @@ export default function MoviesPage({
 }) {
   return (
     <>
-      <h1 className="mb-6 text-2xl font-semibold tracking-tight">Movies</h1>
+      <h1 className="mb-4 text-2xl font-semibold tracking-tight">Movies</h1>
+      <Suspense fallback={<LibrarySearchFallback placeholder="Search your movies" />}>
+        <LibrarySearch path="/movies" placeholder="Search your movies" />
+      </Suspense>
       <Suspense fallback={<PageSkeleton />}>
         <Library searchParams={searchParams} />
       </Suspense>
@@ -34,13 +43,15 @@ export default function MoviesPage({
 }
 
 async function Library({ searchParams }: { searchParams: FilterParams }) {
-  const filters = readFilters(await searchParams);
+  const params = await searchParams;
+  const filters = readFilters(params);
+  const query = readQuery(params);
   const userId = await getCurrentUserId();
   const everything = (await getMovieLibrary(userId)).map((m) => ({
     ...m,
     date: m.releaseDate,
   }));
-  const library = applyFilters(everything, filters);
+  const library = searchTitles(applyFilters(everything, filters), query, (m) => m.title);
 
   if (everything.length === 0) {
     return (
@@ -73,12 +84,17 @@ async function Library({ searchParams }: { searchParams: FilterParams }) {
         path="/movies"
         options={filterOptions(everything)}
         current={filters}
+        keep={query ? { q: query } : undefined}
         shown={library.length}
         total={everything.length}
         yearLabel="Released"
       />
-      {library.length === 0 && hasFilters(filters) && (
-        <p className="text-muted">No movies match these filters.</p>
+      {library.length === 0 && (query || hasFilters(filters)) && (
+        <p className="text-muted">
+          {query
+            ? `None of your movies match “${query}”${hasFilters(filters) ? " with these filters" : ""}.`
+            : "No movies match these filters."}
+        </p>
       )}
       {watchlist.length > 0 && (
         <section>
