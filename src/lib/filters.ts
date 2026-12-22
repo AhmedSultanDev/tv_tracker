@@ -3,6 +3,8 @@
 export type FilterParams = Promise<{
   /** Text to find in the title. */
   q?: string | string[];
+  /** Order to list the library in; one of SORTS. */
+  sort?: string | string[];
   genre?: string | string[];
   country?: string | string[];
   year?: string | string[];
@@ -103,6 +105,51 @@ export function searchTitles<T>(
     const title = plain(titleOf(item));
     return words.every((word) => title.includes(word));
   });
+}
+
+/** Orders a library page can be listed in, besides the page's own default. */
+export const SORTS = [
+  { value: "name", label: "Title A to Z" },
+  { value: "name-desc", label: "Title Z to A" },
+  { value: "score", label: "Highest TMDB score" },
+  { value: "newest", label: "Newest first" },
+  { value: "oldest", label: "Oldest first" },
+  { value: "added", label: "Recently added" },
+  { value: "watched", label: "Recently watched" },
+];
+
+export type SortOption = { value: string; label: string };
+
+/** The chosen order, or "" for the page's default. */
+export function readSort(params: Awaited<FilterParams>): string {
+  const sort = first(params.sort);
+  return SORTS.some((s) => s.value === sort) ? sort : "";
+}
+
+/**
+ * A sorted copy of the items. Titles without the value being sorted on (no
+ * release date, never watched) go last; ties fall back to the title.
+ */
+export function sortItems<T extends { date: string | null; score: number; addedAt: Date }>(
+  items: T[],
+  sort: string,
+  titleOf: (item: T) => string,
+  watchedOf: (item: T) => Date | null | undefined,
+): T[] {
+  const byTitle = (a: T, b: T) => titleOf(a).localeCompare(titleOf(b));
+  const time = (d: Date | null | undefined) => d?.getTime() ?? -Infinity;
+  const compare: Record<string, (a: T, b: T) => number> = {
+    name: byTitle,
+    "name-desc": (a, b) => byTitle(b, a),
+    score: (a, b) => b.score - a.score,
+    newest: (a, b) => (b.date ?? "").localeCompare(a.date ?? ""),
+    oldest: (a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999"),
+    added: (a, b) => time(b.addedAt) - time(a.addedAt),
+    watched: (a, b) => time(watchedOf(b)) - time(watchedOf(a)),
+  };
+  const by = compare[sort];
+  if (!by) return items;
+  return [...items].sort((a, b) => by(a, b) || byTitle(a, b));
 }
 
 export function hasFilters(f: Filters) {

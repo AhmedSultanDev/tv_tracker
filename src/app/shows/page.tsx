@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { CollapsibleGroup } from "@/components/CollapsibleGroup";
 import { LibraryFilters } from "@/components/LibraryFilters";
 import {
   LibrarySearch,
@@ -15,7 +16,10 @@ import {
   hasFilters,
   readFilters,
   readQuery,
+  readSort,
   searchTitles,
+  sortItems,
+  SORTS,
   type FilterParams,
 } from "@/lib/filters";
 import { getLibrary, type LibraryShow } from "@/lib/library";
@@ -45,12 +49,19 @@ async function Library({ searchParams }: { searchParams: FilterParams }) {
   const params = await searchParams;
   const filters = readFilters(params);
   const query = readQuery(params);
+  const sort = readSort(params);
   const userId = await getCurrentUserId();
   const everything = (await getLibrary(userId)).sort((a, b) =>
     a.name.localeCompare(b.name),
   );
   const dated = everything.map((s) => ({ ...s, date: s.firstAirDate }));
-  const library = searchTitles(applyFilters(dated, filters), query, (s) => s.name);
+  // Sorting happens before grouping, so each group keeps the chosen order.
+  const library = sortItems(
+    searchTitles(applyFilters(dated, filters), query, (s) => s.name),
+    sort,
+    (s) => s.name,
+    (s) => s.lastWatchedAt,
+  );
 
   if (everything.length === 0) {
     return (
@@ -79,6 +90,13 @@ async function Library({ searchParams }: { searchParams: FilterParams }) {
         path="/shows"
         options={filterOptions(dated)}
         current={filters}
+        sort={{
+          current: sort,
+          options: [
+            { value: "", label: "Title A to Z" },
+            ...SORTS.filter((s) => s.value !== "name"),
+          ],
+        }}
         keep={query ? { q: query } : undefined}
         shown={library.length}
         total={everything.length}
@@ -94,11 +112,12 @@ async function Library({ searchParams }: { searchParams: FilterParams }) {
       {groups
         .filter((g) => g.shows.length > 0)
         .map((g) => (
-          <section key={g.title}>
-            <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider text-muted">
-              {g.title}{" "}
-              <span className="font-normal">({g.shows.length})</span>
-            </h2>
+          <CollapsibleGroup
+            key={g.title}
+            id={`shows-${g.title}`}
+            title={g.title}
+            count={g.shows.length}
+          >
             <ShowGrid>
               {g.shows.map((s) => (
                 <ShowCard
@@ -116,7 +135,7 @@ async function Library({ searchParams }: { searchParams: FilterParams }) {
                 </ShowCard>
               ))}
             </ShowGrid>
-          </section>
+          </CollapsibleGroup>
         ))}
     </div>
   );

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { CollapsibleGroup } from "@/components/CollapsibleGroup";
 import { LibraryFilters } from "@/components/LibraryFilters";
 import {
   LibrarySearch,
@@ -16,7 +17,10 @@ import {
   hasFilters,
   readFilters,
   readQuery,
+  readSort,
   searchTitles,
+  sortItems,
+  SORTS,
   type FilterParams,
 } from "@/lib/filters";
 import { getMovieLibrary } from "@/lib/movies";
@@ -46,12 +50,18 @@ async function Library({ searchParams }: { searchParams: FilterParams }) {
   const params = await searchParams;
   const filters = readFilters(params);
   const query = readQuery(params);
+  const sort = readSort(params);
   const userId = await getCurrentUserId();
   const everything = (await getMovieLibrary(userId)).map((m) => ({
     ...m,
     date: m.releaseDate,
   }));
-  const library = searchTitles(applyFilters(everything, filters), query, (m) => m.title);
+  const library = sortItems(
+    searchTitles(applyFilters(everything, filters), query, (m) => m.title),
+    sort,
+    (m) => m.title,
+    (m) => m.watchedAt,
+  );
 
   if (everything.length === 0) {
     return (
@@ -69,14 +79,15 @@ async function Library({ searchParams }: { searchParams: FilterParams }) {
   }
 
   const now = today();
-  const watchlist = library
-    .filter((m) => m.status === "WATCHLIST")
-    .sort((a, b) => b.addedAt.getTime() - a.addedAt.getTime());
-  const watched = library
-    .filter((m) => m.status === "WATCHED")
-    .sort(
+  const watchlist = library.filter((m) => m.status === "WATCHLIST");
+  const watched = library.filter((m) => m.status === "WATCHED");
+  // With no order chosen: newest additions, then most recently watched.
+  if (!sort) {
+    watchlist.sort((a, b) => b.addedAt.getTime() - a.addedAt.getTime());
+    watched.sort(
       (a, b) => (b.watchedAt?.getTime() ?? 0) - (a.watchedAt?.getTime() ?? 0),
     );
+  }
 
   return (
     <div className="space-y-10">
@@ -84,6 +95,10 @@ async function Library({ searchParams }: { searchParams: FilterParams }) {
         path="/movies"
         options={filterOptions(everything)}
         current={filters}
+        sort={{
+          current: sort,
+          options: [{ value: "", label: "Recent activity" }, ...SORTS],
+        }}
         keep={query ? { q: query } : undefined}
         shown={library.length}
         total={everything.length}
@@ -97,10 +112,7 @@ async function Library({ searchParams }: { searchParams: FilterParams }) {
         </p>
       )}
       {watchlist.length > 0 && (
-        <section>
-          <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider text-muted">
-            Watchlist <span className="font-normal">({watchlist.length})</span>
-          </h2>
+        <CollapsibleGroup id="movies-Watchlist" title="Watchlist" count={watchlist.length}>
           <ShowGrid>
             {watchlist.map((m) => {
               const unreleased = !m.releaseDate || m.releaseDate > now;
@@ -133,14 +145,11 @@ async function Library({ searchParams }: { searchParams: FilterParams }) {
               );
             })}
           </ShowGrid>
-        </section>
+        </CollapsibleGroup>
       )}
 
       {watched.length > 0 && (
-        <section>
-          <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider text-muted">
-            Watched <span className="font-normal">({watched.length})</span>
-          </h2>
+        <CollapsibleGroup id="movies-Watched" title="Watched" count={watched.length}>
           <ShowGrid>
             {watched.map((m) => (
               <ShowCard
@@ -157,7 +166,7 @@ async function Library({ searchParams }: { searchParams: FilterParams }) {
               </ShowCard>
             ))}
           </ShowGrid>
-        </section>
+        </CollapsibleGroup>
       )}
     </div>
   );
